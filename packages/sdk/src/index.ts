@@ -26,6 +26,8 @@ export { keypairSigner } from "./chain.js";
 export type { Signer, ChainOpts } from "./chain.js";
 export {
   createChest,
+  createChestFromFingerprint,
+  submitClaim,
   quoteCreate,
   getChest,
   listChests,

@@ -161,14 +161,26 @@ export async function createChest(
   if (!p.question.trim()) throw new Error("question is required");
   if (!normalizeAnswer(p.answer)) throw new Error("answer is required");
   const { fingerprintHex } = await fingerprintAnswer(p.answer, saltFromQuestion(p.question));
+  return createChestFromFingerprint({ ...p, fingerprintHex });
+}
+
+/**
+ * Same as createChest but with a precomputed fingerprint (hex), so the answer never
+ * leaves the browser when a server signs/submits the transaction.
+ */
+export async function createChestFromFingerprint(
+  p: Omit<CreateParams, "answer"> & { fingerprintHex: string; signer: Signer } & SdkOpts,
+): Promise<{ chestAddress: string; txHash: string; fingerprintHex: string }> {
+  validateParams(p.amountPerSlotXlm, p.slots, p.durationDays);
+  if (!p.question.trim()) throw new Error("question is required");
   const r = await invoke(
     factoryId(p),
     "create_chest",
-    createArgs(p.signer.publicKey, p.question, fingerprintHex, xlmToStroops(p.amountPerSlotXlm), p.slots, p.durationDays),
+    createArgs(p.signer.publicKey, p.question, p.fingerprintHex, xlmToStroops(p.amountPerSlotXlm), p.slots, p.durationDays),
     p.signer,
     p,
   );
-  return { chestAddress: String(r.returnValue), txHash: r.hash, fingerprintHex };
+  return { chestAddress: String(r.returnValue), txHash: r.hash, fingerprintHex: p.fingerprintHex };
 }
 
 // ---------------------------------------------------------------------- read
@@ -300,23 +312,48 @@ export async function claim(p: ClaimParams): Promise<{ txHash: string; nullifier
     },
     p.circuit,
   );
+  const { txHash } = await submitClaim({
+    chestAddress: p.chestAddress,
+    recipient: p.recipient,
+    nullifierHex: proved.nullifierHex,
+    proof: proved.proof,
+    signer: p.signer,
+    rpcUrl: p.rpcUrl,
+    networkPassphrase: p.networkPassphrase,
+  });
+  return { txHash, nullifierHex: proved.nullifierHex };
+}
+
+/**
+ * Submit an already generated proof (e.g. a server relayer receiving it from the browser).
+ * The recipient signs nothing; `signer` only pays the fee.
+ */
+export async function submitClaim(
+  p: {
+    chestAddress: string;
+    recipient: string;
+    nullifierHex: string;
+    proof: { a: string; b: string; c: string };
+    signer: Signer;
+  } & ChainOpts,
+): Promise<{ txHash: string }> {
   const proofScVal = xdr.ScVal.scvMap(
     (["a", "b", "c"] as const).map(
       (k) =>
         new xdr.ScMapEntry({
           key: xdr.ScVal.scvSymbol(k),
-          val: xdr.ScVal.scvBytes(Buffer.from(proved.proof[k], "hex")),
+          val: xdr.ScVal.scvBytes(Buffer.from(p.proof[k].replace(/^0x/, ""), "hex")),
         }),
     ),
   );
   const r = await invoke(
     p.chestAddress,
     "claim",
-    [addr(p.recipient), bytes(proved.nullifierHex), proofScVal],
+    [addr(p.recipient), bytes(p.nullifierHex.replace(/^0x/, "")), proofScVal],
     p.signer,
     { ...p, cpuInstructions: 100_000_000 },
   );
-  return { txHash: r.hash, nullifierHex: proved.nullifierHex };
+  return { txHash: r.hash };
 }
 
 // --------------------------------------------------------------------- close

@@ -53,6 +53,18 @@ export declare function createChest(p: CreateParams & {
     txHash: string;
     fingerprintHex: string;
 }>;
+/**
+ * Same as createChest but with a precomputed fingerprint (hex), so the answer never
+ * leaves the browser when a server signs/submits the transaction.
+ */
+export declare function createChestFromFingerprint(p: Omit<CreateParams, "answer"> & {
+    fingerprintHex: string;
+    signer: Signer;
+} & SdkOpts): Promise<{
+    chestAddress: string;
+    txHash: string;
+    fingerprintHex: string;
+}>;
 export type Chest = {
     address: string;
     creator: string;
@@ -109,6 +121,23 @@ export declare class WrongAnswerError extends Error {
 export declare function claim(p: ClaimParams): Promise<{
     txHash: string;
     nullifierHex: string;
+}>;
+/**
+ * Submit an already generated proof (e.g. a server relayer receiving it from the browser).
+ * The recipient signs nothing; `signer` only pays the fee.
+ */
+export declare function submitClaim(p: {
+    chestAddress: string;
+    recipient: string;
+    nullifierHex: string;
+    proof: {
+        a: string;
+        b: string;
+        c: string;
+    };
+    signer: Signer;
+} & ChainOpts): Promise<{
+    txHash: string;
 }>;
 /** Creator only. Charges due fees and refunds the remaining balance to the creator. */
 export declare function close(p: {
