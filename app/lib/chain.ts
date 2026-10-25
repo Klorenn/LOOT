@@ -13,6 +13,7 @@ import { CONTRACTS, FACTORY, NETWORK } from "./config";
 import { encodeChestId, encodeRef } from "./chest-code";
 import { allFactoryAddresses, factoryIndexOf } from "./factory";
 import { withRpc } from "./rpc";
+import { decodeEvent, keepClaimed, type IndexedEvent } from "./claims-codec";
 
 /**
  * Lecturas de solo-lectura contra Soroban RPC. Sirven en server y en browser
@@ -33,6 +34,7 @@ export async function simulateRead(
   method: string,
   args: xdr.ScVal[],
 ) {
+  if (!contractId) throw new Error(`contract id not configured (${method})`);
   const tx = new TransactionBuilder(new Account(SIM_SOURCE, "0"), {
     fee: BASE_FEE,
     networkPassphrase: NETWORK.passphrase,
@@ -155,9 +157,9 @@ export async function latestLedgerHint(): Promise<number> {
   return withRpc(async (s) => (await s.getLatestLedger()).sequence);
 }
 
-type EventFilter = {
+export type EventFilter = {
   type: "contract";
-  contractIds: string[];
+  contractIds?: string[];
   topics: string[][];
 };
 
@@ -165,31 +167,64 @@ type EventFilter = {
 const MAX_FILTERS = 5;
 const IDS_PER_FILTER = 5;
 
-async function scanEvents(name: "claimed" | "created"): Promise<EventsScan> {
-  const topic = (n: string) => [xdr.ScVal.scvSymbol(n).toXDR("base64"), "*"];
-  if (name === "created") {
-    return scanWithFilters([
-      { type: "contract" as const, contractIds: [CONTRACTS.chest], topics: [topic("created")] },
-      { type: "contract" as const, contractIds: [FACTORY.contract], topics: [topic("chest_created")] },
-    ]);
-  }
-  // claimed: contrato legacy + los cofres de la factory más nuevos que quepan (24 en total)
-  const chests = (await allFactoryAddresses().catch(() => [] as string[])).slice().reverse();
+const symTopic = (n: string) => [xdr.ScVal.scvSymbol(n).toXDR("base64"), "*"];
+
+/** Filtros que usa el indexador (cron): `claimed` de cualquier contrato (se valida emisor al indexar) y `created`. */
+export const INDEX_FILTERS = {
+  claimed: (): EventFilter[] => [{ type: "contract", topics: [symTopic("claimed")] }],
+  created: (): EventFilter[] => createdFilters(),
+};
+
+function createdFilters(): EventFilter[] {
   const filters: EventFilter[] = [
-    { type: "contract", contractIds: [CONTRACTS.chest], topics: [topic("claimed")] },
+    { type: "contract", contractIds: [FACTORY.contract], topics: [symTopic("chest_created")] },
   ];
-  const room = (MAX_FILTERS - 1) * IDS_PER_FILTER + (IDS_PER_FILTER - 1);
-  for (let i = 0; i < Math.min(chests.length, room); i += IDS_PER_FILTER) {
-    const ids = chests.slice(i, i + IDS_PER_FILTER);
-    if (i === 0 && ids.length) {
-      // el primer filtro ya tiene el contrato legacy: completa con hasta 4 cofres
-      filters[0].contractIds.push(...ids.slice(0, IDS_PER_FILTER - 1));
-      const rest = ids.slice(IDS_PER_FILTER - 1);
-      if (rest.length) filters.push({ type: "contract", contractIds: rest, topics: [topic("claimed")] });
-    } else {
-      filters.push({ type: "contract", contractIds: ids, topics: [topic("claimed")] });
+  if (CONTRACTS.chest) filters.unshift({ type: "contract", contractIds: [CONTRACTS.chest], topics: [symTopic("created")] });
+  return filters;
+}
+
+type IndexPayload = { indexed: boolean; cursor?: { lastLedger: number; firstLedger: number }; events?: IndexedEvent[] };
+
+/** Índice durable (Blob): directo en el servidor, vía /api/index/claims en el navegador. null = no hay índice. */
+async function loadIndex(): Promise<IndexPayload | null> {
+  try {
+    if (typeof window === "undefined") {
+      const snap = await (await import("./claims-index")).readIndex();
+      return snap ? { indexed: true, cursor: snap.cursor, events: snap.events } : null;
     }
-    if (filters.length >= MAX_FILTERS) break;
+    const res = await fetch("/api/index/claims");
+    const j = (await res.json()) as IndexPayload;
+    return j.indexed ? j : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Índice + cola en vivo (lo que pasó desde el cursor). Cae al escaneo en vivo si no hay índice. */
+async function scanEvents(name: "claimed" | "created"): Promise<EventsScan> {
+  const idx = await loadIndex();
+  if (!idx?.cursor || !idx.events) return scanEventsLive(name);
+  const from = idx.cursor.lastLedger + 1;
+  const tail = await scanWithFilters(name === "claimed" ? INDEX_FILTERS.claimed() : createdFilters(), { from });
+  const kept = tail.events.filter(
+    (ev) => name !== "claimed" || keepClaimed(String(ev.contractId ?? ""), ev.topic[1], CONTRACTS.chest),
+  );
+  const indexed = idx.events.filter((e) => e.kind === name).map(decodeEvent) as unknown as rpc.Api.EventResponse[];
+  const seen = new Set(indexed.map((e) => e.id));
+  const events = [...indexed, ...kept.filter((e) => !seen.has(e.id))];
+  return { events, oldestLedger: idx.cursor.firstLedger, latestLedger: tail.latestLedger, truncated: tail.truncated };
+}
+
+async function scanEventsLive(name: "claimed" | "created"): Promise<EventsScan> {
+  const topic = symTopic;
+  if (name === "created") return scanWithFilters(createdFilters());
+  // claimed: contrato legacy (si existe) + los cofres de la factory más nuevos que quepan (25 en total)
+  const chests = (await allFactoryAddresses().catch(() => [] as string[])).slice().reverse();
+  const ids = [...(CONTRACTS.chest ? [CONTRACTS.chest] : []), ...chests].slice(0, MAX_FILTERS * IDS_PER_FILTER);
+  if (!ids.length) return { events: [], oldestLedger: 0, latestLedger: 0, truncated: false };
+  const filters: EventFilter[] = [];
+  for (let i = 0; i < ids.length; i += IDS_PER_FILTER) {
+    filters.push({ type: "contract", contractIds: ids.slice(i, i + IDS_PER_FILTER), topics: [topic("claimed")] });
   }
   return scanWithFilters(filters);
 }
@@ -260,10 +295,14 @@ async function mapPool<T, R>(items: T[], limit: number, fn: (x: T) => Promise<R>
  * tope de concurrencia) y se pagina por cursor dentro de cada una. La última ventana va sin
  * endLedger para no depender de la estimación del ledger actual.
  */
-async function scanWithFilters(filters: EventFilter[]): Promise<EventsScan> {
-  const latest = await latestLedgerHint();
-  let start = Math.max(1, latest - WINDOW_LEDGERS);
+export async function scanWithFilters(
+  filters: EventFilter[],
+  opts: { from?: number; to?: number } = {},
+): Promise<EventsScan> {
+  const latest = opts.to ?? (await latestLedgerHint());
+  let start = opts.from ?? Math.max(1, latest - WINDOW_LEDGERS);
   let truncated = false;
+  if (start > latest) return { events: [], oldestLedger: start, latestLedger: latest, truncated };
 
   const fetchRaw = async (from: number, to: number) => {
     // Con cursor el RPC no acepta endLedger: se pagina re-pidiendo desde el ledger del último
