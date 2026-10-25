@@ -7,8 +7,16 @@
 //! Here `chestId` is the field element of THIS contract's address, so a proof
 //! is bound to one chest, one recipient and (via nullifier) one claim per player.
 //!
-//! Fees (copied from the factory at creation, immutable): lazy daily fee on the
-//! remaining balance, sent to `treasury`.
+//! Init: `__constructor` runs only inside the deploy transaction, which only the
+//! factory can issue for this address (deployer = factory); there is no callable
+//! `init`, so it cannot be front-run or re-run.
+//!
+//! Fee model (prepaid reserve): the token balance is split in two buckets.
+//! - `prize_pool`: amount_per_slot * unclaimed slots. Fees can never touch it.
+//! - `fee_reserve`: prepaid at creation = prize_initial * bps * days / 10000.
+//! Daily fees (prize_initial * bps * elapsed_days / 10000) are taken ONLY from
+//! the reserve, lazily, and sent to `treasury`. Unused reserve is refunded on close.
+//! Invariant: token balance == prize_pool + fee_reserve.
 
 use soroban_sdk::{
     contract, contracterror, contractimpl, contracttype, symbol_short, token, vec, xdr::ToXdr,
@@ -55,6 +63,12 @@ pub struct ChestInfo {
     pub last_fee_ts: u64,
     pub daily_fee_bps: u32,
     pub closed: bool,
+    /// amount_per_slot * slots (base of the daily fee)
+    pub prize_initial: i128,
+    /// unclaimed prize, untouchable by fees
+    pub prize_pool: i128,
+    /// prepaid fees not yet charged
+    pub fee_reserve: i128,
 }
 
 #[derive(Clone)]
@@ -82,8 +96,10 @@ impl ChestOne {
         slots: u32,
         duration_days: u32,
         daily_fee_bps: u32,
+        fee_reserve: i128,
     ) {
         let now = env.ledger().timestamp();
+        let prize = amount_per_slot * (slots as i128);
         let info = ChestInfo {
             creator,
             verifier,
@@ -98,33 +114,32 @@ impl ChestOne {
             last_fee_ts: now,
             daily_fee_bps,
             closed: false,
+            prize_initial: prize,
+            prize_pool: prize,
+            fee_reserve,
         };
         env.storage().instance().set(&DataKey::Info, &info);
+        // Keep the chest (and its code) alive for its whole duration plus a margin,
+        // even if nobody touches it: ~17_280 ledgers per day at 5s.
+        let live = (duration_days + 2) * 17_280;
+        env.storage().instance().extend_ttl(live, live);
     }
 
-    /// Public: anyone may charge the fees that are already due.
+    /// Public: anyone may charge the fees already due (from the reserve only).
     /// Returns the fee sent to the treasury.
     pub fn accrue_fees(env: Env) -> i128 {
         let mut info = Self::load(&env);
-        let fee = Self::accrue(&env, &mut info, 0);
-        if !info.closed {
-            let bal = Self::balance_of(&env, &info);
-            if bal < info.amount_per_slot {
-                Self::auto_close(&env, &mut info);
-            }
-        }
+        let fee = Self::accrue(&env, &mut info);
         Self::save(&env, &info);
         fee
     }
 
-    /// Returns true when the prize was paid, false when the chest auto-closed
-    /// because fees left less than one slot (no proof consumed in that case).
     pub fn claim(
         env: Env,
         recipient: Address,
         nullifier: BytesN<32>,
         proof: Proof,
-    ) -> Result<bool, Error> {
+    ) -> Result<(), Error> {
         let mut info = Self::load(&env);
         let me = env.current_contract_address();
 
@@ -142,14 +157,8 @@ impl ChestOne {
             return Err(Error::NullifierUsed);
         }
 
-        // Fee BEFORE the prize, but never touching the slot being won now.
-        let reserve = info.amount_per_slot;
-        Self::accrue(&env, &mut info, reserve);
-        if Self::balance_of(&env, &info) < info.amount_per_slot {
-            Self::auto_close(&env, &mut info);
-            Self::save(&env, &info);
-            return Ok(false);
-        }
+        // Fees first (reserve only); the prize is never reduced.
+        Self::accrue(&env, &mut info);
 
         // Circuit order: [fingerprint, nullifier, chestId, recipient]
         let mut publics: Vec<BytesN<32>> = Vec::new(&env);
@@ -172,6 +181,7 @@ impl ChestOne {
             .persistent()
             .extend_ttl(&nkey, TTL_THRESHOLD, TTL_EXTEND);
         info.claims += 1;
+        info.prize_pool -= info.amount_per_slot;
         Self::save(&env, &info);
 
         token::Client::new(&env, &info.token).transfer(&me, &recipient, &info.amount_per_slot);
@@ -179,20 +189,35 @@ impl ChestOne {
             (symbol_short!("claimed"), me),
             (recipient, info.amount_per_slot),
         );
-        Ok(true)
+        Ok(())
     }
 
-    /// Creator only. Charges due fees, then returns the whole remaining balance.
+    /// Creator any time; anyone once the chest has expired (refund still goes to the
+    /// creator). Charges due fees, then refunds unclaimed prize + leftover reserve.
     pub fn close(env: Env) -> Result<i128, Error> {
         let mut info = Self::load(&env);
-        info.creator.require_auth();
+        if env.ledger().timestamp() <= info.expiry {
+            info.creator.require_auth();
+        }
         if info.closed {
             return Err(Error::ChestClosed);
         }
-        Self::accrue(&env, &mut info, 0);
-        let remaining = Self::auto_close(&env, &mut info);
+        Self::accrue(&env, &mut info);
+        let refund = info.prize_pool + info.fee_reserve;
+        if refund > 0 {
+            token::Client::new(&env, &info.token).transfer(
+                &env.current_contract_address(),
+                &info.creator,
+                &refund,
+            );
+        }
+        info.prize_pool = 0;
+        info.fee_reserve = 0;
+        info.closed = true;
         Self::save(&env, &info);
-        Ok(remaining)
+        env.events()
+            .publish((symbol_short!("closed"), env.current_contract_address()), refund);
+        Ok(refund)
     }
 
     pub fn creator(env: Env) -> Address {
@@ -203,9 +228,10 @@ impl ChestOne {
         Self::load(&env)
     }
 
+    /// Live token balance (== prize_pool + fee_reserve).
     pub fn balance(env: Env) -> i128 {
         let info = Self::load(&env);
-        Self::balance_of(&env, &info)
+        token::Client::new(&env, &info.token).balance(&env.current_contract_address())
     }
 
     /// Field element used as `chestId` public input (clients need the same).
@@ -224,29 +250,9 @@ impl ChestOne {
         env.storage().instance().set(&DataKey::Info, info);
     }
 
-    fn balance_of(env: &Env, info: &ChestInfo) -> i128 {
-        token::Client::new(env, &info.token).balance(&env.current_contract_address())
-    }
-
-    /// Sends remaining balance to creator and marks closed.
-    fn auto_close(env: &Env, info: &mut ChestInfo) -> i128 {
-        let bal = Self::balance_of(env, info);
-        if bal > 0 {
-            token::Client::new(env, &info.token).transfer(
-                &env.current_contract_address(),
-                &info.creator,
-                &bal,
-            );
-        }
-        info.closed = true;
-        env.events()
-            .publish((symbol_short!("closed"), env.current_contract_address()), bal);
-        bal
-    }
-
-    /// Lazy compounded daily fee. Accrual stops at expiry. `reserve` is left
-    /// untouched in the balance (fee is capped to balance - reserve).
-    fn accrue(env: &Env, info: &mut ChestInfo, reserve: i128) -> i128 {
+    /// Simple (non-compounded) daily fee on the INITIAL prize, taken only from
+    /// `fee_reserve`. Accrual stops at expiry.
+    fn accrue(env: &Env, info: &mut ChestInfo) -> i128 {
         if info.closed {
             return 0;
         }
@@ -259,26 +265,19 @@ impl ChestOne {
         if days == 0 {
             return 0;
         }
-        let bal = Self::balance_of(env, info);
-        let mut b = bal;
-        let mut total: i128 = 0;
-        for _ in 0..days {
-            let f = b * (info.daily_fee_bps as i128) / 10_000;
-            b -= f;
-            total += f;
-        }
-        let max_fee = if bal > reserve { bal - reserve } else { 0 };
-        if total > max_fee {
-            total = max_fee;
+        let mut fee = info.prize_initial * (info.daily_fee_bps as i128) * (days as i128) / 10_000;
+        if fee > info.fee_reserve {
+            fee = info.fee_reserve;
         }
         info.last_fee_ts += days * DAY;
-        if total > 0 {
+        if fee > 0 {
+            info.fee_reserve -= fee;
             let me = env.current_contract_address();
-            token::Client::new(env, &info.token).transfer(&me, &info.treasury, &total);
+            token::Client::new(env, &info.token).transfer(&me, &info.treasury, &fee);
             env.events()
-                .publish((Symbol::new(env, "fee_daily"), me), (total, days as u32));
+                .publish((Symbol::new(env, "fee_daily"), me), (fee, days as u32));
         }
-        total
+        fee
     }
 
     /// sha256(xdr(Address)) with byte[0]=0 (same spec as the registry contract).

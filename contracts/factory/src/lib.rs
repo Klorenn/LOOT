@@ -104,9 +104,15 @@ impl ChestFactory {
         if question.len() > MAX_QUESTION_LEN {
             return Err(Error::QuestionTooLong);
         }
-        let total = amount_per_slot
+        let prize = amount_per_slot
             .checked_mul(slots as i128)
             .ok_or(Error::BadAmounts)?;
+        // Prepaid fee reserve: simple, on the initial prize, for the whole duration.
+        let reserve = prize
+            .checked_mul(cfg.daily_fee_bps as i128)
+            .and_then(|v| v.checked_mul(duration_days as i128))
+            .ok_or(Error::BadAmounts)?
+            / 10_000;
 
         let count: u32 = env.storage().instance().get(&DataKey::Count).unwrap();
         let mut salt = [0u8; 32];
@@ -128,6 +134,7 @@ impl ChestFactory {
                     slots,
                     duration_days,
                     cfg.daily_fee_bps,
+                    reserve,
                 ),
             );
 
@@ -140,7 +147,7 @@ impl ChestFactory {
                 cfg.creation_fee,
             );
         }
-        tok.transfer(&creator, &chest, &total);
+        tok.transfer(&creator, &chest, &(prize + reserve));
 
         env.storage()
             .persistent()
