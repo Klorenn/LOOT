@@ -1,0 +1,20 @@
+{
+  "network": "testnet",
+  "passphrase": "Test SDF Network ; September 2015",
+  "factory": "CCA4QG67JLENUQY6FYOMUA4U2TVNT7QSJLI5ZULAXBKMIOQOUPYUMUYW",
+  "chestWasmHash": "e02b05b5dbd8b6a9786a624234ec21e183b244f313034d7e15ef2d0facfa1a92",
+  "factoryWasmHash": "c23dd56a2e7e767fa675e561a11b537d0ae057c062c5b752efd15b624109c0ea",
+  "verifier": "CCUF6M5Y6B6VR5HB72M7VFBHLC7ILBBKAGF6TI76PZ5YUOI6Q72HXTIE",
+  "token": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+  "admin": "GBZZTIBPYWRQMJJKT6FGLAYKWWBFIGIBXBPJG5KXGHRRY3OLBRE56BGB",
+  "treasury": "GCTQ4VSCCWCOPBUCZF2RM5S6TFAM3GBXSS3MQG4OAF5PIMQU2GOSM323",
+  "treasuryNote": "PLACEHOLDER: testnet identity chestzk-treasury. Pau must supply the real Tellus/ChestZK treasury address and run factory.set_treasury (admin).",
+  "fees": { "creationFeeStroops": "50000000", "dailyFeeBps": 10, "maxDurationDays": 30 },
+  "identities": {
+    "chestzk-factory-admin": "GBZZTIBPYWRQMJJKT6FGLAYKWWBFIGIBXBPJG5KXGHRRY3OLBRE56BGB",
+    "chestzk-treasury": "GCTQ4VSCCWCOPBUCZF2RM5S6TFAM3GBXSS3MQG4OAF5PIMQU2GOSM323",
+    "chestzk-e2e-creator": "GCSGSB4TTVCPAYBRWEEWGF67MO726B37YQWNA7ZMV6JHTNZ5MFLEGTPT",
+    "chestzk-e2e-player": "GDLXK3I3T2I64OUNLDDMQP2A5AWKHCH6XMI67QUXTD4TNZPIM7OBTSYR"
+  },
+  "notes": "Registry contract CCOIK76O... (chests #2-#4) is untouched. Chest id public input = field(chest contract address). Salt = derived from question (see SDK saltFromQuestion)."
+}
