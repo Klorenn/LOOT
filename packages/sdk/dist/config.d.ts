@@ -9,9 +9,9 @@ export declare const NETWORK: {
 /** Mirrors deployments/factory-testnet.json. */
 export declare const CONTRACTS: {
     /** ChestFactory: one Chest contract per chest. */
-    readonly factory: "CCEUDLQ2HQSW5NXBLXBUNUBIZQK6O5FAGESEQYK6H4GQXY36CZDKCLUZ";
+    readonly factory: "CBKH5Z25DDQRGMJDXQWUADOND4DUM5CN4CVZOX7M3OFH2HL7KYFONRRV";
     /** Chest wasm hash the factory deploys for new chests. */
-    readonly chestWasmHash: "ad9f66bf85f9d56b45ba50d8e35754a719fe520f44e5a63288ba1d1135b136fc";
+    readonly chestWasmHash: "8cb9e4576c16967f57196944fb577eeb1ab379d6b1cad5a926e3654584f972cc";
     /** Groth16 BN254 verifier (unchanged). */
     readonly verifier: "CCUF6M5Y6B6VR5HB72M7VFBHLC7ILBBKAGF6TI76PZ5YUOI6Q72HXTIE";
     /** Native XLM SAC on testnet (prize token). */

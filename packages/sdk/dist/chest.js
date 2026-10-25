@@ -23,13 +23,41 @@ export async function getFactoryConfig(o) {
         maxDurationDays: Number(c.max_duration_days),
     };
 }
+export const MAX_PLACES = 50;
+/** Resolve a PrizeSpec to stroop tiers; validates 1..50 places and every amount > 0. */
+export function resolvePrizes(p) {
+    let tiers;
+    if (p.prizesXlm !== undefined) {
+        if (p.amountPerSlotXlm !== undefined || p.slots !== undefined) {
+            throw new Error("give either prizesXlm or amountPerSlotXlm + slots, not both");
+        }
+        tiers = p.prizesXlm.map((x) => xlmToStroops(x));
+    }
+    else {
+        if (p.amountPerSlotXlm === undefined || p.slots === undefined) {
+            throw new Error("give prizesXlm, or amountPerSlotXlm + slots");
+        }
+        if (!Number.isInteger(p.slots) || p.slots < 1)
+            throw new Error("slots must be an integer >= 1");
+        if (p.slots > MAX_PLACES)
+            throw new Error(`at most ${MAX_PLACES} places`);
+        tiers = Array.from({ length: p.slots }, () => xlmToStroops(p.amountPerSlotXlm));
+    }
+    if (tiers.length < 1 || tiers.length > MAX_PLACES) {
+        throw new Error(`places must be between 1 and ${MAX_PLACES}`);
+    }
+    if (tiers.some((t) => t <= 0n))
+        throw new Error("every prize must be > 0");
+    return tiers;
+}
 const FALLBACK_NETWORK_STROOPS = 5000000n; // 0.5 XLM
 /**
  * Breakdown to show BEFORE signing. Pass `creator` (the G… that will pay) to get a
  * simulated network cost; without it a conservative fallback is used.
  */
 export async function quoteCreate(p, o) {
-    validateParams(p.amountPerSlotXlm, p.slots, p.durationDays);
+    const tiers = resolvePrizes(p);
+    validateDays(p.durationDays);
     let cfg;
     try {
         cfg = await getFactoryConfig(o);
@@ -37,7 +65,7 @@ export async function quoteCreate(p, o) {
     catch {
         cfg = { creationFee: xlmToStroops(FEES.creationFeeXlm), dailyFeeBps: FEES.dailyFeeBps };
     }
-    const prize = xlmToStroops(p.amountPerSlotXlm) * BigInt(p.slots);
+    const prize = tiers.reduce((a, b) => a + b, 0n);
     const reserve = (prize * BigInt(cfg.dailyFeeBps) * BigInt(p.durationDays)) / 10000n;
     let network = FALLBACK_NETWORK_STROOPS;
     let fromSim = false;
@@ -45,7 +73,7 @@ export async function quoteCreate(p, o) {
         try {
             const question = p.question ?? "quote";
             const { fingerprintHex } = await fingerprintAnswer(p.answer ?? "x", saltFromQuestion(question));
-            const { sim } = await simulate(factoryId(o), "create_chest", createArgs(p.creator, question, fingerprintHex, xlmToStroops(p.amountPerSlotXlm), p.slots, p.durationDays), { ...o, source: p.creator });
+            const { sim } = await simulate(factoryId(o), "create_chest", createArgs(p.creator, question, fingerprintHex, tiers, p.durationDays), { ...o, source: p.creator });
             network = BigInt(sim.minResourceFee) + 100n;
             fromSim = true;
         }
@@ -55,6 +83,7 @@ export async function quoteCreate(p, o) {
     }
     const total = prize + cfg.creationFee + reserve + network;
     return {
+        places: tiers.map((t, i) => ({ place: i + 1, amountXlm: stroopsToXlm(t) })),
         prizeXlm: stroopsToXlm(prize),
         creationFeeXlm: stroopsToXlm(cfg.creationFee),
         feeReserveXlm: stroopsToXlm(reserve),
@@ -65,21 +94,24 @@ export async function quoteCreate(p, o) {
         durationDays: p.durationDays,
     };
 }
-function validateParams(amount, slots, days) {
-    if (!(xlmToStroops(amount) > 0n))
-        throw new Error("amountPerSlotXlm must be > 0");
-    if (!Number.isInteger(slots) || slots < 1)
-        throw new Error("slots must be an integer >= 1");
+function validateDays(days) {
     if (!Number.isInteger(days) || days < 1 || days > FEES.maxDurationDays) {
         throw new Error(`durationDays must be an integer between 1 and ${FEES.maxDurationDays}`);
     }
 }
-function createArgs(creator, question, fingerprintHex, amountStroops, slots, days) {
-    return [addr(creator), str(question), bytes(fingerprintHex), i128(amountStroops), u32(slots), u32(days)];
+function createArgs(creator, question, fingerprintHex, tiers, days) {
+    return [
+        addr(creator),
+        str(question),
+        bytes(fingerprintHex),
+        xdr.ScVal.scvVec(tiers.map((t) => i128(t))),
+        u32(days),
+    ];
 }
 // -------------------------------------------------------------------- create
 export async function createChest(p) {
-    validateParams(p.amountPerSlotXlm, p.slots, p.durationDays);
+    resolvePrizes(p);
+    validateDays(p.durationDays);
     if (!p.question.trim())
         throw new Error("question is required");
     if (!normalizeAnswer(p.answer))
@@ -92,10 +124,11 @@ export async function createChest(p) {
  * leaves the browser when a server signs/submits the transaction.
  */
 export async function createChestFromFingerprint(p) {
-    validateParams(p.amountPerSlotXlm, p.slots, p.durationDays);
+    const tiers = resolvePrizes(p);
+    validateDays(p.durationDays);
     if (!p.question.trim())
         throw new Error("question is required");
-    const r = await invoke(factoryId(p), "create_chest", createArgs(p.signer.publicKey, p.question, p.fingerprintHex, xlmToStroops(p.amountPerSlotXlm), p.slots, p.durationDays), p.signer, p);
+    const r = await invoke(factoryId(p), "create_chest", createArgs(p.signer.publicKey, p.question, p.fingerprintHex, tiers, p.durationDays), p.signer, p);
     return { chestAddress: String(r.returnValue), txHash: r.hash, fingerprintHex: p.fingerprintHex };
 }
 export async function getChest(address, o) {
@@ -104,7 +137,7 @@ export async function getChest(address, o) {
         read(address, "balance", [], o),
     ]);
     const expiry = new Date(Number(i.expiry) * 1000);
-    const amountPerSlot = i.amount_per_slot;
+    const prizes = i.prizes.map((x) => BigInt(x));
     const slots = Number(i.slots);
     const claims = Number(i.claims);
     const closed = Boolean(i.closed);
@@ -116,11 +149,14 @@ export async function getChest(address, o) {
         token: i.token,
         treasury: i.treasury,
         verifier: i.verifier,
-        amountPerSlot,
-        amountPerSlotXlm: stroopsToXlm(amountPerSlot),
+        prizes,
+        prizesXlm: prizes.map(stroopsToXlm),
         slots,
         claims,
         slotsLeft: closed ? 0 : slots - claims,
+        nextPlace: closed || claims >= slots
+            ? null
+            : { place: claims + 1, amountXlm: stroopsToXlm(prizes[claims]), amount: prizes[claims] },
         expiry,
         lastFeeTs: Number(i.last_fee_ts),
         dailyFeeBps: Number(i.daily_fee_bps),

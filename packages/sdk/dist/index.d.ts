@@ -9,5 +9,5 @@ export { proveChest, snarkToContractProof, defaultCircuit } from "./zk.js";
 export type { ChestProof, CircuitArtifacts } from "./zk.js";
 export { keypairSigner } from "./chain.js";
 export type { Signer, ChainOpts } from "./chain.js";
-export { createChest, createChestFromFingerprint, submitClaim, quoteCreate, getChest, listChests, getFactoryConfig, claim, close, accrueFees, randomPlayerSecret, WrongAnswerError, } from "./chest.js";
-export type { Chest, CreateQuote, CreateParams, ClaimParams, FactoryConfig, SdkOpts } from "./chest.js";
+export { createChest, resolvePrizes, MAX_PLACES, createChestFromFingerprint, submitClaim, quoteCreate, getChest, listChests, getFactoryConfig, claim, close, accrueFees, randomPlayerSecret, WrongAnswerError, } from "./chest.js";
+export type { Chest, CreateQuote, CreateParams, PrizeSpec, ClaimParams, FactoryConfig, SdkOpts } from "./chest.js";

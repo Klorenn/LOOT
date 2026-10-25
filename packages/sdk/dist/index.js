@@ -7,4 +7,4 @@ export { normalizeAnswer } from "./normalize.js";
 export { answerToField, poseidon2, fieldToHex, fingerprintAnswer, addressField, saltFromQuestion, } from "./fingerprint.js";
 export { proveChest, snarkToContractProof, defaultCircuit } from "./zk.js";
 export { keypairSigner } from "./chain.js";
-export { createChest, createChestFromFingerprint, submitClaim, quoteCreate, getChest, listChests, getFactoryConfig, claim, close, accrueFees, randomPlayerSecret, WrongAnswerError, } from "./chest.js";
+export { createChest, resolvePrizes, MAX_PLACES, createChestFromFingerprint, submitClaim, quoteCreate, getChest, listChests, getFactoryConfig, claim, close, accrueFees, randomPlayerSecret, WrongAnswerError, } from "./chest.js";

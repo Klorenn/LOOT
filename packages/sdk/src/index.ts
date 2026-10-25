@@ -26,6 +26,8 @@ export { keypairSigner } from "./chain.js";
 export type { Signer, ChainOpts } from "./chain.js";
 export {
   createChest,
+  resolvePrizes,
+  MAX_PLACES,
   createChestFromFingerprint,
   submitClaim,
   quoteCreate,
@@ -38,4 +40,4 @@ export {
   randomPlayerSecret,
   WrongAnswerError,
 } from "./chest.js";
-export type { Chest, CreateQuote, CreateParams, ClaimParams, FactoryConfig, SdkOpts } from "./chest.js";
+export type { Chest, CreateQuote, CreateParams, PrizeSpec, ClaimParams, FactoryConfig, SdkOpts } from "./chest.js";

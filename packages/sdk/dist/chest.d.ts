@@ -17,10 +17,15 @@ export type FactoryConfig = {
 };
 export declare function getFactoryConfig(o?: SdkOpts): Promise<FactoryConfig>;
 export type CreateQuote = {
-    /** amount x slots, locked in the chest */
+    /** per-place amounts in claim order (1st, 2nd, ...) */
+    places: {
+        place: number;
+        amountXlm: string;
+    }[];
+    /** sum of all places, locked in the chest (fees never touch it) */
     prizeXlm: string;
     creationFeeXlm: string;
-    /** simple upper bound: dailyFeeBps/10000 x days x prize (compounding is slightly lower) */
+    /** EXACT prepaid reserve = prize x dailyFeeBps/10000 x days; the unused part is refunded on close */
     feeReserveXlm: string;
     /** network fee estimate from simulation (resource fee + inclusion), or a fallback */
     networkEstimateXlm: string;
@@ -30,13 +35,24 @@ export type CreateQuote = {
     dailyFeeBps: number;
     durationDays: number;
 };
-export type CreateParams = {
+/**
+ * Prizes: give EITHER `prizesXlm` (one amount per place, in claim order: [50, 20, 10] =
+ * 1st/2nd/3rd) OR `amountPerSlotXlm` + `slots` (equal prizes). Places are claim order: whoever
+ * proves first gets the first amount.
+ */
+export type PrizeSpec = {
+    prizesXlm?: (number | string)[];
+    amountPerSlotXlm?: number | string;
+    slots?: number;
+};
+export type CreateParams = PrizeSpec & {
     question: string;
     answer: string;
-    amountPerSlotXlm: number | string;
-    slots: number;
     durationDays: number;
 };
+export declare const MAX_PLACES = 50;
+/** Resolve a PrizeSpec to stroop tiers; validates 1..50 places and every amount > 0. */
+export declare function resolvePrizes(p: PrizeSpec): bigint[];
 /**
  * Breakdown to show BEFORE signing. Pass `creator` (the G… that will pay) to get a
  * simulated network cost; without it a conservative fallback is used.
@@ -73,11 +89,20 @@ export type Chest = {
     token: string;
     treasury: string;
     verifier: string;
-    amountPerSlot: bigint;
-    amountPerSlotXlm: string;
+    /** prize schedule in claim order (stroops) and the same in XLM */
+    prizes: bigint[];
+    prizesXlm: string[];
+    /** number of places */
     slots: number;
+    /** claims so far (== next place, 0-based) */
     claims: number;
     slotsLeft: number;
+    /** next place to be paid ("Next prize: 2nd place, 20 XLM"), null when sold out or closed */
+    nextPlace: {
+        place: number;
+        amountXlm: string;
+        amount: bigint;
+    } | null;
     expiry: Date;
     lastFeeTs: number;
     dailyFeeBps: number;

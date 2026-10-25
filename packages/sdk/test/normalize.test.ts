@@ -7,6 +7,7 @@ import {
   saltFromQuestion,
   addressField,
   randomPlayerSecret,
+  resolvePrizes,
   quoteCreate,
   xlmToStroops,
   stroopsToXlm,
@@ -58,6 +59,32 @@ test("randomPlayerSecret is random and fits 248 bits", () => {
   const b = randomPlayerSecret();
   assert.notEqual(a, b);
   assert.ok(a < 1n << 248n);
+});
+
+test("resolvePrizes: podium, equal expansion and validation", () => {
+  assert.deepEqual(resolvePrizes({ prizesXlm: [50, 20, "10"] }), [500_000_000n, 200_000_000n, 100_000_000n]);
+  assert.deepEqual(resolvePrizes({ amountPerSlotXlm: 2, slots: 3 }), [20_000_000n, 20_000_000n, 20_000_000n]);
+  assert.throws(() => resolvePrizes({ prizesXlm: [] }), /between 1 and 50/);
+  assert.throws(() => resolvePrizes({ prizesXlm: Array(51).fill(1) }), /between 1 and 50/);
+  assert.throws(() => resolvePrizes({ prizesXlm: [1, 0] }), /> 0/);
+  assert.throws(() => resolvePrizes({ prizesXlm: [1, -1] }), /invalid XLM amount/);
+  assert.throws(() => resolvePrizes({ prizesXlm: [1], slots: 2, amountPerSlotXlm: 1 }), /not both/);
+  assert.throws(() => resolvePrizes({}), /give prizesXlm/);
+});
+
+test("quoteCreate podium: per-place amounts, reserve on the sum", async () => {
+  const q = await quoteCreate(
+    { prizesXlm: [50, 20, 10], durationDays: 30 },
+    { rpcUrl: "http://127.0.0.1:9" },
+  );
+  assert.deepEqual(q.places, [
+    { place: 1, amountXlm: "50" },
+    { place: 2, amountXlm: "20" },
+    { place: 3, amountXlm: "10" },
+  ]);
+  assert.equal(q.prizeXlm, "80");
+  assert.equal(q.feeReserveXlm, "2.4"); // 80 * 0.1% * 30
+  assert.equal(q.creationFeeXlm, "5");
 });
 
 test("xlm <-> stroops", () => {

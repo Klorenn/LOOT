@@ -60,10 +60,12 @@ export async function getFactoryConfig(o?: SdkOpts): Promise<FactoryConfig> {
 // --------------------------------------------------------------------- quote
 
 export type CreateQuote = {
-  /** amount x slots, locked in the chest */
+  /** per-place amounts in claim order (1st, 2nd, ...) */
+  places: { place: number; amountXlm: string }[];
+  /** sum of all places, locked in the chest (fees never touch it) */
   prizeXlm: string;
   creationFeeXlm: string;
-  /** simple upper bound: dailyFeeBps/10000 x days x prize (compounding is slightly lower) */
+  /** EXACT prepaid reserve = prize x dailyFeeBps/10000 x days; the unused part is refunded on close */
   feeReserveXlm: string;
   /** network fee estimate from simulation (resource fee + inclusion), or a fallback */
   networkEstimateXlm: string;
@@ -74,13 +76,47 @@ export type CreateQuote = {
   durationDays: number;
 };
 
-export type CreateParams = {
+/**
+ * Prizes: give EITHER `prizesXlm` (one amount per place, in claim order: [50, 20, 10] =
+ * 1st/2nd/3rd) OR `amountPerSlotXlm` + `slots` (equal prizes). Places are claim order: whoever
+ * proves first gets the first amount.
+ */
+export type PrizeSpec = {
+  prizesXlm?: (number | string)[];
+  amountPerSlotXlm?: number | string;
+  slots?: number;
+};
+
+export type CreateParams = PrizeSpec & {
   question: string;
   answer: string;
-  amountPerSlotXlm: number | string;
-  slots: number;
   durationDays: number;
 };
+
+export const MAX_PLACES = 50;
+
+/** Resolve a PrizeSpec to stroop tiers; validates 1..50 places and every amount > 0. */
+export function resolvePrizes(p: PrizeSpec): bigint[] {
+  let tiers: bigint[];
+  if (p.prizesXlm !== undefined) {
+    if (p.amountPerSlotXlm !== undefined || p.slots !== undefined) {
+      throw new Error("give either prizesXlm or amountPerSlotXlm + slots, not both");
+    }
+    tiers = p.prizesXlm.map((x) => xlmToStroops(x));
+  } else {
+    if (p.amountPerSlotXlm === undefined || p.slots === undefined) {
+      throw new Error("give prizesXlm, or amountPerSlotXlm + slots");
+    }
+    if (!Number.isInteger(p.slots) || p.slots < 1) throw new Error("slots must be an integer >= 1");
+    if (p.slots > MAX_PLACES) throw new Error(`at most ${MAX_PLACES} places`);
+    tiers = Array.from({ length: p.slots }, () => xlmToStroops(p.amountPerSlotXlm as number | string));
+  }
+  if (tiers.length < 1 || tiers.length > MAX_PLACES) {
+    throw new Error(`places must be between 1 and ${MAX_PLACES}`);
+  }
+  if (tiers.some((t) => t <= 0n)) throw new Error("every prize must be > 0");
+  return tiers;
+}
 
 const FALLBACK_NETWORK_STROOPS = 5_000_000n; // 0.5 XLM
 
@@ -92,14 +128,15 @@ export async function quoteCreate(
   p: Omit<CreateParams, "question" | "answer"> & { question?: string; answer?: string; creator?: string },
   o?: SdkOpts,
 ): Promise<CreateQuote> {
-  validateParams(p.amountPerSlotXlm, p.slots, p.durationDays);
+  const tiers = resolvePrizes(p);
+  validateDays(p.durationDays);
   let cfg: Pick<FactoryConfig, "creationFee" | "dailyFeeBps">;
   try {
     cfg = await getFactoryConfig(o);
   } catch {
     cfg = { creationFee: xlmToStroops(FEES.creationFeeXlm), dailyFeeBps: FEES.dailyFeeBps };
   }
-  const prize = xlmToStroops(p.amountPerSlotXlm) * BigInt(p.slots);
+  const prize = tiers.reduce((a, b) => a + b, 0n);
   const reserve = (prize * BigInt(cfg.dailyFeeBps) * BigInt(p.durationDays)) / 10_000n;
 
   let network = FALLBACK_NETWORK_STROOPS;
@@ -111,7 +148,7 @@ export async function quoteCreate(
       const { sim } = await simulate(
         factoryId(o),
         "create_chest",
-        createArgs(p.creator, question, fingerprintHex, xlmToStroops(p.amountPerSlotXlm), p.slots, p.durationDays),
+        createArgs(p.creator, question, fingerprintHex, tiers, p.durationDays),
         { ...o, source: p.creator },
       );
       network = BigInt(sim.minResourceFee) + 100n;
@@ -122,6 +159,7 @@ export async function quoteCreate(
   }
   const total = prize + cfg.creationFee + reserve + network;
   return {
+    places: tiers.map((t, i) => ({ place: i + 1, amountXlm: stroopsToXlm(t) })),
     prizeXlm: stroopsToXlm(prize),
     creationFeeXlm: stroopsToXlm(cfg.creationFee),
     feeReserveXlm: stroopsToXlm(reserve),
@@ -133,9 +171,7 @@ export async function quoteCreate(
   };
 }
 
-function validateParams(amount: number | string, slots: number, days: number) {
-  if (!(xlmToStroops(amount) > 0n)) throw new Error("amountPerSlotXlm must be > 0");
-  if (!Number.isInteger(slots) || slots < 1) throw new Error("slots must be an integer >= 1");
+function validateDays(days: number) {
   if (!Number.isInteger(days) || days < 1 || days > FEES.maxDurationDays) {
     throw new Error(`durationDays must be an integer between 1 and ${FEES.maxDurationDays}`);
   }
@@ -145,11 +181,16 @@ function createArgs(
   creator: string,
   question: string,
   fingerprintHex: string,
-  amountStroops: bigint,
-  slots: number,
+  tiers: bigint[],
   days: number,
 ): xdr.ScVal[] {
-  return [addr(creator), str(question), bytes(fingerprintHex), i128(amountStroops), u32(slots), u32(days)];
+  return [
+    addr(creator),
+    str(question),
+    bytes(fingerprintHex),
+    xdr.ScVal.scvVec(tiers.map((t) => i128(t))),
+    u32(days),
+  ];
 }
 
 // -------------------------------------------------------------------- create
@@ -157,7 +198,8 @@ function createArgs(
 export async function createChest(
   p: CreateParams & { signer: Signer } & SdkOpts,
 ): Promise<{ chestAddress: string; txHash: string; fingerprintHex: string }> {
-  validateParams(p.amountPerSlotXlm, p.slots, p.durationDays);
+  resolvePrizes(p);
+  validateDays(p.durationDays);
   if (!p.question.trim()) throw new Error("question is required");
   if (!normalizeAnswer(p.answer)) throw new Error("answer is required");
   const { fingerprintHex } = await fingerprintAnswer(p.answer, saltFromQuestion(p.question));
@@ -171,12 +213,13 @@ export async function createChest(
 export async function createChestFromFingerprint(
   p: Omit<CreateParams, "answer"> & { fingerprintHex: string; signer: Signer } & SdkOpts,
 ): Promise<{ chestAddress: string; txHash: string; fingerprintHex: string }> {
-  validateParams(p.amountPerSlotXlm, p.slots, p.durationDays);
+  const tiers = resolvePrizes(p);
+  validateDays(p.durationDays);
   if (!p.question.trim()) throw new Error("question is required");
   const r = await invoke(
     factoryId(p),
     "create_chest",
-    createArgs(p.signer.publicKey, p.question, p.fingerprintHex, xlmToStroops(p.amountPerSlotXlm), p.slots, p.durationDays),
+    createArgs(p.signer.publicKey, p.question, p.fingerprintHex, tiers, p.durationDays),
     p.signer,
     p,
   );
@@ -193,11 +236,16 @@ export type Chest = {
   token: string;
   treasury: string;
   verifier: string;
-  amountPerSlot: bigint;
-  amountPerSlotXlm: string;
+  /** prize schedule in claim order (stroops) and the same in XLM */
+  prizes: bigint[];
+  prizesXlm: string[];
+  /** number of places */
   slots: number;
+  /** claims so far (== next place, 0-based) */
   claims: number;
   slotsLeft: number;
+  /** next place to be paid ("Next prize: 2nd place, 20 XLM"), null when sold out or closed */
+  nextPlace: { place: number; amountXlm: string; amount: bigint } | null;
   expiry: Date;
   lastFeeTs: number;
   dailyFeeBps: number;
@@ -218,7 +266,7 @@ export async function getChest(address: string, o?: ChainOpts): Promise<Chest> {
     read<bigint>(address, "balance", [], o),
   ]);
   const expiry = new Date(Number(i.expiry as bigint) * 1000);
-  const amountPerSlot = i.amount_per_slot as bigint;
+  const prizes = (i.prizes as bigint[]).map((x) => BigInt(x));
   const slots = Number(i.slots);
   const claims = Number(i.claims);
   const closed = Boolean(i.closed);
@@ -230,11 +278,15 @@ export async function getChest(address: string, o?: ChainOpts): Promise<Chest> {
     token: i.token as string,
     treasury: i.treasury as string,
     verifier: i.verifier as string,
-    amountPerSlot,
-    amountPerSlotXlm: stroopsToXlm(amountPerSlot),
+    prizes,
+    prizesXlm: prizes.map(stroopsToXlm),
     slots,
     claims,
     slotsLeft: closed ? 0 : slots - claims,
+    nextPlace:
+      closed || claims >= slots
+        ? null
+        : { place: claims + 1, amountXlm: stroopsToXlm(prizes[claims]), amount: prizes[claims] },
     expiry,
     lastFeeTs: Number(i.last_fee_ts as bigint),
     dailyFeeBps: Number(i.daily_fee_bps),

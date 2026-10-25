@@ -6,8 +6,7 @@ const secret = execFileSync("stellar", ["keys", "secret", "chestzk-e2e-creator"]
 const r = await createChest({
   question: "Throwaway scan target chest (testnet)",
   answer: "throwaway-" + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2),
-  amountPerSlotXlm: "0.1",
-  slots: 1,
+  prizesXlm: ["0.1"],
   durationDays: 7,
   signer: keypairSigner(secret),
 });
