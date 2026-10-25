@@ -1,6 +1,6 @@
 import { Address, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import { simulateRead } from "./chain";
-import { FACTORY, PRIZE, stroopsToXlm } from "./config";
+import { CAPS, FACTORY, PRIZE, stroopsToXlm, xlmToStroops } from "./config";
 
 /**
  * Factory: un contrato por cofre. Lecturas (server o browser), cotización y argumentos de
@@ -88,12 +88,27 @@ export function quoteLocal(prizes: bigint[], days: number, network = FALLBACK_NE
   return { prizes, prize, creationFee: FACTORY.creationFeeStroops, reserve, network, funded, total: funded + network, days };
 }
 
+/** Topes de la beta (solo mainnet, ver CAPS en config). Mensaje claro o null. */
+export function capError(prizes: bigint[]): string | null {
+  if (Number.isFinite(CAPS.maxPrizePerPlaceXlm)) {
+    const max = xlmToStroops(CAPS.maxPrizePerPlaceXlm);
+    if (prizes.some((p) => p > max))
+      return `Beta limit: at most ${CAPS.maxPrizePerPlaceXlm} XLM per place while the contracts are unaudited.`;
+  }
+  if (Number.isFinite(CAPS.maxTotalPrizeXlm)) {
+    const total = prizes.reduce((a, b) => a + b, BigInt(0));
+    if (total > xlmToStroops(CAPS.maxTotalPrizeXlm))
+      return `Beta limit: at most ${CAPS.maxTotalPrizeXlm} XLM in total per chest (you set ${stroopsToXlm(total)} XLM).`;
+  }
+  return null;
+}
+
 /** Valida el calendario: 1..50 lugares, todos > 0. Devuelve un mensaje o null. */
 export function scheduleError(prizes: bigint[]): string | null {
   if (prizes.length < 1) return "Add at least one place.";
   if (prizes.length > FACTORY.maxPlaces) return `At most ${FACTORY.maxPlaces} places.`;
   if (prizes.some((p) => p <= BigInt(0))) return "Every place needs a prize above 0.";
-  return null;
+  return capError(prizes);
 }
 
 /** Podio 50/30/20 sobre un total (el resto del redondeo va al 1.º). */

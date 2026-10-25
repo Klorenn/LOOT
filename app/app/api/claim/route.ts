@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Keypair } from "@stellar/stellar-sdk";
 import { basicNodeSigner } from "@stellar/stellar-sdk/contract";
-import { Client, networks } from "@findloot/chest";
-import { NETWORK } from "@/lib/config";
+import { Client } from "@findloot/chest";
+import { CONTRACTS, IS_MAINNET, NETWORK } from "@/lib/config";
 import { withRpcUrl } from "@/lib/rpc";
 import { Address, xdr } from "@stellar/stellar-sdk";
 import { decodeRef } from "@/lib/chest-code";
@@ -93,9 +93,10 @@ export async function POST(req: NextRequest) {
         ledger: r.ledger,
         place: won ? Number(won[1]) : null,
         amountStroops: won ? String(won[2]) : null,
-        explorer: `https://stellar.expert/explorer/testnet/tx/${r.hash}`,
+        explorer: `${NETWORK.explorerUrl}/tx/${r.hash}`,
       });
     }
+    if (IS_MAINNET) return NextResponse.json({ error: "bad request" }, { status: 400 });
     const legacyId = ref?.kind === "legacy" ? ref.id : (body.chestId as number);
     const kp = Keypair.fromSecret(secret);
     const { signTransaction } = basicNodeSigner(kp, NETWORK.passphrase);
@@ -104,7 +105,8 @@ export async function POST(req: NextRequest) {
     const sent = await withRpcUrl(
       async (rpcUrl) => {
         const client = new Client({
-          ...networks.testnet,
+          networkPassphrase: NETWORK.passphrase,
+          contractId: CONTRACTS.chest,
           rpcUrl,
           allowHttp: true,
           publicKey: kp.publicKey(),
@@ -160,7 +162,7 @@ export async function POST(req: NextRequest) {
       hash,
       ledger,
       explorer: hash
-        ? `https://stellar.expert/explorer/testnet/tx/${hash}`
+        ? `${NETWORK.explorerUrl}/tx/${hash}`
         : null,
       result: sent.result,
     });

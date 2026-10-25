@@ -7,7 +7,7 @@ import { CellsBackground } from "@/components/cells-background";
 import { Em } from "@/components/page-header";
 import { KV, Mono } from "@/components/kv";
 import { loadPlayer } from "@/lib/wallet";
-import { stroopsToXlm } from "@/lib/config";
+import { stroopsToXlm, NETWORK } from "@/lib/config";
 import { ordinal } from "@/lib/factory";
 
 type ClaimTx = {
@@ -155,7 +155,7 @@ export function ClaimedClient({ code, label }: { code: string; label: string }) 
               </a>
             ) : (
               <a
-                href="https://stellar.expert/explorer/testnet"
+                href={NETWORK.explorerUrl}
                 target="_blank"
                 rel="noreferrer"
                 className="btn-landing btn-landing-s"

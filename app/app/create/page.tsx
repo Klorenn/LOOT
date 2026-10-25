@@ -12,8 +12,9 @@ import { TEMPLATES, type ChestTemplate } from "@/lib/templates";
 import { answerToField, normalizeAnswer, randomSalt } from "@/lib/answer";
 import { poseidon2, fieldToHex } from "@/lib/zk";
 import { useSession } from "@/lib/session";
-import { FACTORY, NETWORK, stroopsToXlm } from "@/lib/config";
-import { factoryIndexOf, quoteLocal } from "@/lib/factory";
+import { BetaNotice } from "@/components/network-banner";
+import { CONFIG_INCOMPLETE, FACTORY, NETWORK, stroopsToXlm, NETWORK_LC } from "@/lib/config";
+import { factoryIndexOf, quoteLocal, scheduleError } from "@/lib/factory";
 import { encodeRef } from "@/lib/chest-code";
 import { PrizeEditor } from "./prize-editor";
 import { balanceInfo, parseXlmAmount, SendError } from "@/lib/send";
@@ -106,7 +107,7 @@ export default function CreateChestPage() {
   }, [player, step, result]);
 
   async function friendbot() {
-    if (!player) return;
+    if (!player || !NETWORK.friendbotUrl) return;
     setFaucetBusy(true);
     setError(null);
     try {
@@ -145,6 +146,9 @@ export default function CreateChestPage() {
   async function onFund() {
     if (!validateStep()) return;
     if (!player || !prizes || !quote) return;
+    if (CONFIG_INCOMPLETE) return setError("Mainnet configuration is incomplete; chest creation is disabled.");
+    const bad = scheduleError(prizes);
+    if (bad) return setError(bad);
     setBusy(true);
     setError(null);
     try {
@@ -185,7 +189,7 @@ export default function CreateChestPage() {
         address,
         code,
         link: listed ? base : `${base}#s=${salt.toString()}`,
-        explorer: `https://stellar.expert/explorer/${process.env.NEXT_PUBLIC_STELLAR_NETWORK === "mainnet" ? "public" : "testnet"}/tx/${hash}`,
+        explorer: `${NETWORK.explorerUrl}/tx/${hash}`,
         priv: !listed,
         saved,
         fingerprintHex,
@@ -242,7 +246,7 @@ export default function CreateChestPage() {
       <main>
         <PageHeader
           tint="ok"
-          eyebrow="Chest created · testnet"
+          eyebrow={`Chest created · ${NETWORK_LC}`}
           title={
             <>
               Your chest is <Em tone="ok">live.</Em>
@@ -476,7 +480,11 @@ export default function CreateChestPage() {
 
               {step === 2 && (
                 <>
+                  <BetaNotice />
                   <PrizeEditor initialEach="10" initialPlaces={10} onChange={onPrizes} />
+                  <p className="text-[13px] leading-[1.5] text-[var(--dim)]">
+                    Heads up: there is no Sybil resistance. Someone who knows the answer can claim several places using different recipients, so a podium does not guarantee different winners.
+                  </p>
                   {fieldErr.prize && (
                     <p className="font-mono text-[12px] text-[var(--red)]">{fieldErr.prize}</p>
                   )}
@@ -573,20 +581,28 @@ export default function CreateChestPage() {
                     <div className="space-y-2" role="alert">
                       <p className="text-[var(--red)]">Not enough XLM to fund this chest.</p>
                       <div className="flex flex-wrap items-center gap-3">
-                        <button
-                          type="button"
-                          disabled={faucetBusy}
-                          onClick={() => void friendbot()}
-                          className="btn-landing btn-landing-s disabled:opacity-40"
-                        >
-                          {faucetBusy ? "Requesting…" : "Fund with Friendbot"}
-                        </button>
-                        <Link
-                          href="/wallet?tab=receive"
-                          className="text-[var(--proof)] underline underline-offset-2"
-                        >
-                          Add XLM in Wallet
-                        </Link>
+                        {NETWORK.friendbotUrl ? (
+                          <button
+                            type="button"
+                            disabled={faucetBusy}
+                            onClick={() => void friendbot()}
+                            className="btn-landing btn-landing-s disabled:opacity-40"
+                          >
+                            {faucetBusy ? "Requesting…" : "Fund with Friendbot"}
+                          </button>
+                        ) : (
+                          <Link href="/wallet?tab=receive" className="btn-landing btn-landing-s">
+                            Add XLM
+                          </Link>
+                        )}
+                        {NETWORK.friendbotUrl && (
+                          <Link
+                            href="/wallet?tab=receive"
+                            className="text-[var(--proof)] underline underline-offset-2"
+                          >
+                            Add XLM in Wallet
+                          </Link>
+                        )}
                       </div>
                     </div>
                   )}

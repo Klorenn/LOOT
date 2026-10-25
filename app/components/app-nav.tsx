@@ -6,14 +6,17 @@ import { useState } from "react";
 import { BrandMark } from "@/components/logo-chest";
 import { AccountMenu } from "@/components/account-menu";
 import { useSession } from "@/lib/session";
+import { IS_MAINNET, NETWORK_LABEL } from "@/lib/config";
 
-const LINKS = [
+const ALL_LINKS = [
   { href: "/explore", label: "Explore" },
   { href: "/attack", label: "Attack demo" },
   { href: "/create", label: "Create" },
   { href: "/dashboard", label: "Dashboard" },
   { href: "/sdk", label: "SDK" },
 ] as const;
+// El modo ataque gasta fondos del relayer: solo testnet.
+const LINKS = ALL_LINKS.filter((l) => !(IS_MAINNET && l.href === "/attack"));
 
 /**
  * AppNav de Loot (72px). Reemplaza a components/app/app-nav.tsx (de otra persona, no se toca)
@@ -76,7 +79,7 @@ export function AppNav() {
               className="size-[6px] rounded-full bg-[var(--ok)]"
               aria-hidden
             />
-            Testnet
+            {NETWORK_LABEL}
           </span>
           {!ready ? (
             <span

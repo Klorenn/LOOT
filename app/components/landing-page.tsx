@@ -21,7 +21,7 @@ import { StackMarquee } from "@/components/stack-marquee";
 import { AudienceSection } from "@/components/landing/audience-section";
 import { SdkBlock } from "@/components/landing/sdk-block";
 import { chestPath } from "@/lib/chest-code";
-import { DEMO_CHEST, PRIZE, stroopsToXlm } from "@/lib/config";
+import { DEMO_CHEST, PRIZE, stroopsToXlm, NETWORK_LC } from "@/lib/config";
 import { shortAddr } from "@/lib/format";
 import { useSession } from "@/lib/session";
 
@@ -137,7 +137,7 @@ export function LandingPage({ kuyfiBadge }: { kuyfiBadge?: React.ReactNode }) {
                     className="status-dot inline-block size-[6px] rounded-full bg-[var(--ok)]"
                     aria-hidden
                   />
-                  Live on Stellar testnet
+                  Live on Stellar {NETWORK_LC}
                 </p>
                 <h1
                   data-reveal-h1
@@ -264,7 +264,7 @@ export function LandingPage({ kuyfiBadge }: { kuyfiBadge?: React.ReactNode }) {
                     </small>
                   </b>
                   <div className="mt-2 text-[15px] text-[var(--muted)]">
-                    paid to solvers (testnet, last 7 days)
+                    paid to solvers ({NETWORK_LC}, last 7 days)
                   </div>
                 </div>
                 <div
@@ -291,7 +291,7 @@ export function LandingPage({ kuyfiBadge }: { kuyfiBadge?: React.ReactNode }) {
                 </div>
               </div>
               <p className="mt-6 font-mono text-[12px] text-[var(--dim)]">
-                Counted from on-chain events; the testnet RPC keeps about 7 days.
+                Counted from on-chain events; the RPC keeps about 7 days of events.
               </p>
             </div>
           </section>

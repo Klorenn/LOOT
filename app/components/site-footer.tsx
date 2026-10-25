@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { BrandMark } from "@/components/logo-chest";
 import { CellsBackground } from "@/components/cells-background";
-import { FACTORY, NETWORK } from "@/lib/config";
+import { BetaNotice } from "@/components/network-banner";
+import { FACTORY, IS_MAINNET, NETWORK } from "@/lib/config";
 
-const SHORT = `${FACTORY.contract.slice(0, 4)}…${FACTORY.contract.slice(-4)}`;
+const SHORT = FACTORY.contract ? `${FACTORY.contract.slice(0, 4)}…${FACTORY.contract.slice(-4)}` : "not configured";
 const NET = NETWORK.name.charAt(0) + NETWORK.name.slice(1).toLowerCase();
 
 const COLUMNS = [
@@ -13,7 +14,7 @@ const COLUMNS = [
       ["/explore", "Open chests"],
       ["/create", "Create a chest"],
       ["/dashboard", "Dashboard"],
-      ["/attack", "Attack demo"],
+      ...(IS_MAINNET ? [] : [["/attack", "Attack demo"]]),
     ],
   ],
   [
@@ -22,7 +23,7 @@ const COLUMNS = [
       ["/sdk", "Docs"],
       ["#", "Circuits"],
       [
-        `https://stellar.expert/explorer/testnet/contract/${FACTORY.contract}`,
+        `${NETWORK.explorerUrl}/contract/${FACTORY.contract}`,
         "Soroban contract",
       ],
       ["https://github.com/Klorenn/LOOT", "GitHub"],
@@ -31,10 +32,10 @@ const COLUMNS = [
   [
     "Stellar",
     [
-      ["https://stellar.expert/explorer/testnet", "Stellar Expert"],
+      [NETWORK.explorerUrl, "Stellar Expert"],
       ["https://freighter.app", "Freighter wallet"],
       ["https://developers.stellar.org/docs/build", "Soroban docs"],
-      ["https://friendbot.stellar.org", "Testnet faucet"],
+      ...(NETWORK.friendbotUrl ? [[NETWORK.friendbotUrl, "Testnet faucet"]] : []),
     ],
   ],
   [
@@ -71,6 +72,9 @@ export function SiteFooter() {
               />
               {NET} · contract {SHORT}
             </p>
+            <div className="mt-2">
+              <BetaNotice compact />
+            </div>
           </div>
           {COLUMNS.map(([title, links]) => (
             <div key={title} data-fade>

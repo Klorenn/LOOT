@@ -1,42 +1,132 @@
-/** IDs de testnet — actualizados tras el redeploy limpio (Kuyfi 0 findings). */
+/**
+ * Fuente única de la red. NEXT_PUBLIC_STELLAR_NETWORK = "testnet" (por defecto) | "mainnet".
+ * Todo lo que depende de la red (passphrase, RPC, Horizon, ids, explorer, fees) sale de acá.
+ * En mainnet los ids vienen del entorno (nada hardcodeado) y `CONFIG_ISSUES` lista lo que falta.
+ */
+const RAW_NET = process.env.NEXT_PUBLIC_STELLAR_NETWORK;
+export const IS_MAINNET = RAW_NET === "mainnet" || RAW_NET === "public";
+export const NETWORK_ID: "mainnet" | "testnet" = IS_MAINNET ? "mainnet" : "testnet";
+
+/** "Mainnet" | "Testnet" para textos de UI. */
+export const NETWORK_LABEL = IS_MAINNET ? "Mainnet" : "Testnet";
+export const NETWORK_LC = IS_MAINNET ? "mainnet" : "testnet";
+
+/** Valor de entorno no vacío (los placeholders `...`/`S...` cuentan como vacíos). */
+function env(v: string | undefined): string {
+  const s = (v ?? "").trim();
+  return !s || /^(\.\.\.|changeme|placeholder|todo)$/i.test(s) ? "" : s;
+}
+
+// Los NEXT_PUBLIC_* deben leerse con acceso literal para que Next los inline en el cliente.
+const ENV_RPC = env(process.env.NEXT_PUBLIC_RPC_URL);
+const ENV_HORIZON = env(process.env.NEXT_PUBLIC_HORIZON_URL);
+const ENV_FACTORY = env(process.env.NEXT_PUBLIC_FACTORY_ID);
+const ENV_VERIFIER = env(process.env.NEXT_PUBLIC_VERIFIER_ID);
+const ENV_TREASURY = env(process.env.NEXT_PUBLIC_TREASURY);
+
+const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))];
+
+const NETS = {
+  testnet: {
+    name: "TESTNET",
+    passphrase: "Test SDF Network ; September 2015",
+    /** Primario primero; el resto es fallback (ver lib/rpc.ts). */
+    rpcUrls: uniq([
+      ENV_RPC,
+      "https://soroban-testnet.stellar.org",
+      "https://soroban-rpc.testnet.stellar.gateway.fm",
+    ]),
+    horizonUrl: ENV_HORIZON || "https://horizon-testnet.stellar.org",
+    friendbotUrl: "https://friendbot.stellar.org" as string | null,
+    explorer: "https://stellar.expert/explorer/testnet",
+    xlmSac: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+    factory: "CBKH5Z25DDQRGMJDXQWUADOND4DUM5CN4CVZOX7M3OFH2HL7KYFONRRV",
+    verifier: "CCUF6M5Y6B6VR5HB72M7VFBHLC7ILBBKAGF6TI76PZ5YUOI6Q72HXTIE",
+    treasury: "GBTDED5SE2QAKFQ3Y6NY75QGCKQTQ3Z6H3ZYM4PWUX3X36QMOKEEJFPQ",
+  },
+  mainnet: {
+    name: "MAINNET",
+    passphrase: "Public Global Stellar Network ; September 2015",
+    /** Primario = NEXT_PUBLIC_RPC_URL (proveedor propio); el público es solo respaldo. */
+    rpcUrls: uniq([ENV_RPC, "https://mainnet.sorobanrpc.com"]),
+    horizonUrl: ENV_HORIZON || "https://horizon.stellar.org",
+    friendbotUrl: null as string | null,
+    explorer: "https://stellar.expert/explorer/public",
+    /** Asset.native().contractId(Networks.PUBLIC), verificado on-chain. */
+    xlmSac: "CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA",
+    factory: ENV_FACTORY,
+    verifier: ENV_VERIFIER,
+    treasury: ENV_TREASURY,
+  },
+} as const;
+
+const N = NETS[NETWORK_ID];
+
 export const NETWORK = {
-  name: "TESTNET",
-  passphrase: "Test SDF Network ; September 2015",
-  /** Primario primero; el resto es fallback (ver lib/rpc.ts). Verificado: simulate/getLedgerEntries en ambos; el envío en el fallback no está verificado. */
-  rpcUrls: [
-    "https://soroban-testnet.stellar.org",
-    "https://soroban-rpc.testnet.stellar.gateway.fm",
-  ],
+  name: N.name,
+  passphrase: N.passphrase,
+  rpcUrls: N.rpcUrls as readonly string[],
   /** Timeout de las lecturas antes de probar el siguiente RPC. */
   rpcTimeoutMs: 8000,
-  rpcUrl: "https://soroban-testnet.stellar.org",
-  horizonUrl: "https://horizon-testnet.stellar.org",
-  friendbotUrl: "https://friendbot.stellar.org",
-} as const;
+  rpcUrl: N.rpcUrls[0] as string,
+  horizonUrl: N.horizonUrl as string,
+  /** Solo testnet; en mainnet es null (la UI muestra "Add XLM"). */
+  friendbotUrl: N.friendbotUrl,
+  explorerUrl: N.explorer as string,
+};
 
 export const CONTRACTS = {
-  chest: "CCOIK76OU7VHRK5PCE3RKQUDO6C6I7YMBHM3G24FVMZJ2I2ZESBGPHYZ",
-  verifier: "CCUF6M5Y6B6VR5HB72M7VFBHLC7ILBBKAGF6TI76PZ5YUOI6Q72HXTIE",
-  /** SAC del XLM nativo en testnet: token del premio. No requiere trustline. */
-  token: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
-} as const;
+  /** Registro legacy (solo testnet). En mainnet no existe. */
+  chest: IS_MAINNET ? "" : "CCOIK76OU7VHRK5PCE3RKQUDO6C6I7YMBHM3G24FVMZJ2I2ZESBGPHYZ",
+  verifier: N.verifier as string,
+  /** SAC del XLM nativo: token del premio. No requiere trustline. */
+  token: N.xlmSac as string,
+};
 
-/** SAC del XLM nativo (testnet). */
+/** SAC del XLM nativo. */
 export const XLM_SAC = CONTRACTS.token;
 
 /**
- * Factory (un contrato por cofre). Espejo de deployments/factory-testnet.json: la config
+ * Factory (un contrato por cofre). Espejo de deployments/factory-<red>.json: la config
  * on-chain (get_config) manda; esto es el fallback para cotizar sin RPC.
  */
 export const FACTORY = {
-  contract: "CBKH5Z25DDQRGMJDXQWUADOND4DUM5CN4CVZOX7M3OFH2HL7KYFONRRV",
-  treasury: "GBTDED5SE2QAKFQ3Y6NY75QGCKQTQ3Z6H3ZYM4PWUX3X36QMOKEEJFPQ",
+  contract: N.factory as string,
+  treasury: N.treasury as string,
   creationFeeStroops: BigInt(50_000_000),
   dailyFeeBps: 10,
   maxDurationDays: 30,
   maxPlaces: 50,
   maxQuestionLen: 280,
-} as const;
+};
+
+/** Topes de la beta en mainnet (XLM). En testnet no hay tope. Se aplican en /create. */
+function cap(v: string | undefined, dflt: number): number {
+  const n = Number(env(v));
+  return Number.isFinite(n) && n > 0 ? n : dflt;
+}
+export const CAPS = {
+  maxPrizePerPlaceXlm: IS_MAINNET
+    ? cap(process.env.NEXT_PUBLIC_MAX_PRIZE_PER_PLACE_XLM, 10)
+    : Infinity,
+  maxTotalPrizeXlm: IS_MAINNET
+    ? cap(process.env.NEXT_PUBLIC_MAX_TOTAL_PRIZE_XLM, 50)
+    : Infinity,
+};
+
+const isContractId = (s: string) => /^C[A-Z2-7]{55}$/.test(s);
+const isAccountId = (s: string) => /^G[A-Z2-7]{55}$/.test(s);
+
+/** Lo que falta o está mal en la config de mainnet (vacío en testnet). Alimenta el banner rojo. */
+export const CONFIG_ISSUES: string[] = IS_MAINNET
+  ? [
+      !ENV_RPC && "NEXT_PUBLIC_RPC_URL",
+      !isContractId(ENV_FACTORY) && "NEXT_PUBLIC_FACTORY_ID",
+      !isContractId(ENV_VERIFIER) && "NEXT_PUBLIC_VERIFIER_ID",
+      !isAccountId(ENV_TREASURY) && "NEXT_PUBLIC_TREASURY",
+    ].filter((x): x is string => !!x)
+  : [];
+export const CONFIG_INCOMPLETE = CONFIG_ISSUES.length > 0;
 
 export const PRIZE = {
   code: "XLM",
@@ -75,7 +165,7 @@ export function stroopsToXlm(
  */
 export const DEMO_CHEST = {
   /** Dirección del cofre demo en la factory ("" = el demo sigue siendo el cofre legacy `id`). */
-  address: "CDNU6Q35QZP56ND5XWHKQTH3QPPEQWV4QXSYFTAXSRR2SZ6QHQBCL5HR" as string,
+  address: (IS_MAINNET ? "" : "CDNU6Q35QZP56ND5XWHKQTH3QPPEQWV4QXSYFTAXSRR2SZ6QHQBCL5HR") as string,
   /** Posición del cofre demo en la factory (list_chests); define su URL /chest/<code>. */
   index: 5,
   // Factory: un contrato por cofre, 10 lugares × 10 XLM (bot/setup-factory-chest.mjs). `id` 6 es el
@@ -112,13 +202,13 @@ export const LISTED_CHEST_IDS: readonly number[] = [];
  * cofres de la factory despliegan el mismo wasm (hash en deployments/factory-testnet.json), así que
  * el badge de cualquier cofre muestra este reporte. Reportes en security/kuyfi/.
  */
-export const KUYFI_CHEST_SCAN = "CD6QXY6STFDDPESIGCHS67SUDHXNRW3SNVIJWARKCR46QMKJZQJYYOQD";
+export const KUYFI_CHEST_SCAN = IS_MAINNET ? "" : "CD6QXY6STFDDPESIGCHS67SUDHXNRW3SNVIJWARKCR46QMKJZQJYYOQD";
 
 /** Cofres de la factory (dirección del contrato) siempre listados en /explore: demo y demás curados. */
 export const LISTED_FACTORY_ADDRESSES: readonly string[] = DEMO_CHEST.address ? [DEMO_CHEST.address] : [];
 
 /** Cofres de prueba de la factory (creados en QA) que no se listan en /explore; sus páginas siguen funcionando. */
-export const HIDDEN_FACTORY_ADDRESSES: readonly string[] = [
+export const HIDDEN_FACTORY_ADDRESSES: readonly string[] = IS_MAINNET ? [] : [
   "CC4BGZ62I6U7LNFJ67F5BXKXC5K7M2MOQGLAVC357VIIP7N2DDIRYI3N",
   "CCQBNH4AC6M3T4B36CJTTV4R2LWH3TON7B5W7RDTGTQHLK26VOBPZWOZ",
   "CAIYQKVQFU6EL7LLS4GSVMXRGLBSTQXG3NOP5XFAGN7OJFZO22HORWEN",
@@ -139,7 +229,7 @@ export const HIDDEN_CHEST_IDS: readonly number[] = [9, 10, 11];
  */
 export const ATTACK_CHEST = {
   /** Factory (50 lugares × 0.1 XLM, respuesta pública): de acá sale el InvalidProof de la demo. */
-  address: "CA2LAPG3EIALHEJHASSUPKXEIXXDT5GX3WADABYWHVK4LJPAVFN6BIJ2",
+  address: IS_MAINNET ? "" : "CA2LAPG3EIALHEJHASSUPKXEIXXDT5GX3WADABYWHVK4LJPAVFN6BIJ2",
   index: 6,
   /** Cofre legacy anterior (#7). */
   id: 7,
@@ -167,7 +257,7 @@ export const ZK_ASSETS = {
  * Instancia nueva de normal-chest con token = XLM SAC (el token se fija en init).
  */
 export const NORMAL_CHEST = {
-  contract: "CDMYX46WAU66OOAVXLBPTVXZ7EZF5NTS3X3T6S2AKSOADEBZD7OGEXCA",
+  contract: IS_MAINNET ? "" : "CDMYX46WAU66OOAVXLBPTVXZ7EZF5NTS3X3T6S2AKSOADEBZD7OGEXCA",
   id: 1,
   slots: 30,
   prize: PRIZE.perSlot,

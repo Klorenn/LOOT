@@ -32,7 +32,7 @@ export function SdkBlock() {
           </h2>
           <p className="mt-5 text-[17px] leading-[27px] text-[var(--muted)]">
             Hash the answer, escrow XLM and claim with an address-bound proof,
-            from TypeScript on Stellar testnet.
+            from TypeScript on Stellar testnet and mainnet.
           </p>
           <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-4">
             <Link

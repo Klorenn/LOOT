@@ -5,7 +5,7 @@ import { DEMO_PATH } from "@/lib/demo";
 import { ExampleTag } from "@/components/example-tag";
 import { LogoChest } from "@/components/logo-chest";
 import { chestPath } from "@/lib/chest-code";
-import { DEMO_CHEST, PRIZE } from "@/lib/config";
+import { DEMO_CHEST, IS_MAINNET, PRIZE } from "@/lib/config";
 
 /** Valores reales de /api/stats (eventos on-chain); "—" mientras carga o si el RPC falla. */
 export type Stats = { paid: string; claims: string; created: string };
@@ -162,13 +162,15 @@ export function AttackSection() {
           >
             Front-running bots resend winning transactions with a higher fee. The proof is bound to your address: if a bot copies it and changes the recipient, the contract rejects it. And each proof works only once.
           </p>
-          <Link
-            href="/attack"
-            data-fade
-            className="btn-landing btn-landing-s mt-8 inline-flex"
-          >
-            Run the demo
-          </Link>
+          {!IS_MAINNET && (
+            <Link
+              href="/attack"
+              data-fade
+              className="btn-landing btn-landing-s mt-8 inline-flex"
+            >
+              Run the demo
+            </Link>
+          )}
         </div>
 
         <div
