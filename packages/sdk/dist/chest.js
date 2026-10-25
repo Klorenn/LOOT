@@ -4,7 +4,6 @@ import { invoke, read, simulate } from "./chain.js";
 import { normalizeAnswer } from "./normalize.js";
 import { addressField, answerToField, fieldToHex, fingerprintAnswer, poseidon2, saltFromQuestion, } from "./fingerprint.js";
 import { proveChest } from "./zk.js";
-import { hash } from "@stellar/stellar-sdk";
 const factoryId = (o) => o?.factory ?? CONTRACTS.factory;
 const addr = (a) => new Address(a).toScVal();
 const bytes = (hex) => xdr.ScVal.scvBytes(Buffer.from(hex, "hex"));
@@ -144,10 +143,11 @@ export async function listChests(o) {
     }
     return out;
 }
-export function defaultPlayerSecret(recipient) {
-    const arr = Buffer.from(hash(Buffer.from(`chestzk:player:${recipient}`, "utf8")));
-    arr[0] = 0;
-    return BigInt("0x" + arr.toString("hex"));
+/** Random 248-bit secret (fits the BN254 field). Keep it if you need to prove the same nullifier again. */
+export function randomPlayerSecret() {
+    const b = new Uint8Array(31);
+    globalThis.crypto.getRandomValues(b);
+    return BigInt("0x" + Buffer.from(b).toString("hex"));
 }
 export class WrongAnswerError extends Error {
     constructor() {
@@ -166,10 +166,11 @@ export async function claim(p) {
     const fp = fieldToHex(await poseidon2(answerField, salt));
     if (fp !== chest.fingerprintHex)
         throw new WrongAnswerError();
+    const playerSecret = p.playerSecret ?? randomPlayerSecret();
     const proved = await proveChest({
         answer: answerField,
         salt,
-        playerSecret: p.playerSecret ?? defaultPlayerSecret(p.recipient),
+        playerSecret,
         chestId: BigInt(addressField(p.chestAddress).decimal),
         recipient: BigInt(addressField(p.recipient).decimal),
     }, p.circuit);
@@ -182,7 +183,7 @@ export async function claim(p) {
         rpcUrl: p.rpcUrl,
         networkPassphrase: p.networkPassphrase,
     });
-    return { txHash, nullifierHex: proved.nullifierHex };
+    return { txHash, nullifierHex: proved.nullifierHex, playerSecret };
 }
 /**
  * Submit an already generated proof (e.g. a server relayer receiving it from the browser).

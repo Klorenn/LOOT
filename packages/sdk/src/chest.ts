@@ -269,8 +269,11 @@ export type ClaimParams = {
   /** Pays the tx fee. For gasless/passkey flows give a relayer-backed signer with `submit`. */
   signer: Signer;
   /**
-   * Secret that makes the nullifier unique per player. Default: derived from the
-   * recipient address (one claim per recipient and chest).
+   * Secret behind the nullifier (nullifier = Poseidon(playerSecret, chestId)).
+   * Default: a fresh random secret, returned by `claim` so the caller can store it.
+   * NOTE: the circuit does not bind playerSecret to the recipient, so this does NOT
+   * limit claims per person: anyone who knows the answer can claim several slots with
+   * different secrets. The nullifier only stops replaying the same proof.
    */
   playerSecret?: bigint;
   /** Legacy chests only: override the salt (default derives from the question). */
@@ -278,10 +281,11 @@ export type ClaimParams = {
   circuit?: CircuitArtifacts;
 } & SdkOpts;
 
-export function defaultPlayerSecret(recipient: string): bigint {
-  const arr = Buffer.from(hash(Buffer.from(`chestzk:player:${recipient}`, "utf8")));
-  arr[0] = 0;
-  return BigInt("0x" + arr.toString("hex"));
+/** Random 248-bit secret (fits the BN254 field). Keep it if you need to prove the same nullifier again. */
+export function randomPlayerSecret(): bigint {
+  const b = new Uint8Array(31);
+  globalThis.crypto.getRandomValues(b);
+  return BigInt("0x" + Buffer.from(b).toString("hex"));
 }
 
 export class WrongAnswerError extends Error {
@@ -295,18 +299,21 @@ export class WrongAnswerError extends Error {
  * Generates the Groth16 proof client-side and submits `claim`.
  * The winner always receives exactly amount_per_slot (fees come from the reserve only).
  */
-export async function claim(p: ClaimParams): Promise<{ txHash: string; nullifierHex: string }> {
+export async function claim(
+  p: ClaimParams,
+): Promise<{ txHash: string; nullifierHex: string; playerSecret: bigint }> {
   const chest = await getChest(p.chestAddress, p);
   const salt = p.salt ?? saltFromQuestion(chest.question);
   const answerField = answerToField(normalizeAnswer(p.answer));
   const fp = fieldToHex(await poseidon2(answerField, salt));
   if (fp !== chest.fingerprintHex) throw new WrongAnswerError();
 
+  const playerSecret = p.playerSecret ?? randomPlayerSecret();
   const proved = await proveChest(
     {
       answer: answerField,
       salt,
-      playerSecret: p.playerSecret ?? defaultPlayerSecret(p.recipient),
+      playerSecret,
       chestId: BigInt(addressField(p.chestAddress).decimal),
       recipient: BigInt(addressField(p.recipient).decimal),
     },
@@ -321,7 +328,7 @@ export async function claim(p: ClaimParams): Promise<{ txHash: string; nullifier
     rpcUrl: p.rpcUrl,
     networkPassphrase: p.networkPassphrase,
   });
-  return { txHash, nullifierHex: proved.nullifierHex };
+  return { txHash, nullifierHex: proved.nullifierHex, playerSecret };
 }
 
 /**

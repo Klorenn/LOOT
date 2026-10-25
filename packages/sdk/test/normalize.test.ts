@@ -6,6 +6,7 @@ import {
   normalizeAnswer,
   saltFromQuestion,
   addressField,
+  randomPlayerSecret,
   quoteCreate,
   xlmToStroops,
   stroopsToXlm,
@@ -42,6 +43,21 @@ test("addressField: stable, in-field (byte 0 is 0)", () => {
   const a = addressField("GCTQ4VSCCWCOPBUCZF2RM5S6TFAM3GBXSS3MQG4OAF5PIMQU2GOSM323");
   assert.equal(a.hex.length, 64);
   assert.equal(a.hex.slice(0, 2), "00");
+});
+
+test("xlmToStroops rejects >7 decimals, exponent notation and signs", () => {
+  for (const bad of ["1.00000001", "1e3", "1E-7", "-1", "+1", " 1", "1.", ".5", "0x10", 1e21]) {
+    assert.throws(() => xlmToStroops(bad as string | number), /invalid XLM amount/, String(bad));
+  }
+  assert.equal(xlmToStroops("1.1234567"), 11_234_567n);
+  assert.equal(xlmToStroops(2), 20_000_000n);
+});
+
+test("randomPlayerSecret is random and fits 248 bits", () => {
+  const a = randomPlayerSecret();
+  const b = randomPlayerSecret();
+  assert.notEqual(a, b);
+  assert.ok(a < 1n << 248n);
 });
 
 test("xlm <-> stroops", () => {

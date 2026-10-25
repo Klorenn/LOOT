@@ -35,7 +35,7 @@ export {
   claim,
   close,
   accrueFees,
-  defaultPlayerSecret,
+  randomPlayerSecret,
   WrongAnswerError,
 } from "./chest.js";
 export type { Chest, CreateQuote, CreateParams, ClaimParams, FactoryConfig, SdkOpts } from "./chest.js";

@@ -9,15 +9,15 @@ export declare const NETWORK: {
 /** Mirrors deployments/factory-testnet.json. */
 export declare const CONTRACTS: {
     /** ChestFactory: one Chest contract per chest. */
-    readonly factory: "CBLPZMXOGB2AAXQ6WCEEQVNMOE3P3UC66B6Z6LKGXFPROVLGDSTVN3EU";
+    readonly factory: "CCEUDLQ2HQSW5NXBLXBUNUBIZQK6O5FAGESEQYK6H4GQXY36CZDKCLUZ";
     /** Chest wasm hash the factory deploys for new chests. */
-    readonly chestWasmHash: "dbf124e8ae1f0dac79574d04b657f4c1ca903c4151b49fb3c76c4211e17f68ce";
+    readonly chestWasmHash: "ad9f66bf85f9d56b45ba50d8e35754a719fe520f44e5a63288ba1d1135b136fc";
     /** Groth16 BN254 verifier (unchanged). */
     readonly verifier: "CCUF6M5Y6B6VR5HB72M7VFBHLC7ILBBKAGF6TI76PZ5YUOI6Q72HXTIE";
     /** Native XLM SAC on testnet (prize token). */
     readonly xlm: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
-    /** PLACEHOLDER testnet identity; the real Tellus/ChestZK treasury must replace it. */
-    readonly treasury: "GCTQ4VSCCWCOPBUCZF2RM5S6TFAM3GBXSS3MQG4OAF5PIMQU2GOSM323";
+    /** Testnet treasury (provided by Pau). Mainnet uses a different address: configure per network. */
+    readonly treasury: "GBTDED5SE2QAKFQ3Y6NY75QGCKQTQ3Z6H3ZYM4PWUX3X36QMOKEEJFPQ";
     /** Legacy registry contract (many chests by id). Not used by this SDK. */
     readonly legacyRegistry: "CCOIK76OU7VHRK5PCE3RKQUDO6C6I7YMBHM3G24FVMZJ2I2ZESBGPHYZ";
 };
@@ -30,5 +30,6 @@ export declare const FEES: {
 export declare const STROOPS_PER_XLM = 10000000n;
 /** 10 XLM per slot in stroops (7 decimals). */
 export declare const DEFAULT_AMOUNT_PER_SLOT_STROOPS = 100000000n;
+/** Strict decimal parser: digits with at most 7 decimals; no exponent, sign or spaces. */
 export declare function xlmToStroops(xlm: number | string): bigint;
 export declare function stroopsToXlm(s: bigint): string;

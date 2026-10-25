@@ -102,15 +102,19 @@ export type ClaimParams = {
     /** Pays the tx fee. For gasless/passkey flows give a relayer-backed signer with `submit`. */
     signer: Signer;
     /**
-     * Secret that makes the nullifier unique per player. Default: derived from the
-     * recipient address (one claim per recipient and chest).
+     * Secret behind the nullifier (nullifier = Poseidon(playerSecret, chestId)).
+     * Default: a fresh random secret, returned by `claim` so the caller can store it.
+     * NOTE: the circuit does not bind playerSecret to the recipient, so this does NOT
+     * limit claims per person: anyone who knows the answer can claim several slots with
+     * different secrets. The nullifier only stops replaying the same proof.
      */
     playerSecret?: bigint;
     /** Legacy chests only: override the salt (default derives from the question). */
     salt?: bigint;
     circuit?: CircuitArtifacts;
 } & SdkOpts;
-export declare function defaultPlayerSecret(recipient: string): bigint;
+/** Random 248-bit secret (fits the BN254 field). Keep it if you need to prove the same nullifier again. */
+export declare function randomPlayerSecret(): bigint;
 export declare class WrongAnswerError extends Error {
     constructor();
 }
@@ -121,6 +125,7 @@ export declare class WrongAnswerError extends Error {
 export declare function claim(p: ClaimParams): Promise<{
     txHash: string;
     nullifierHex: string;
+    playerSecret: bigint;
 }>;
 /**
  * Submit an already generated proof (e.g. a server relayer receiving it from the browser).
