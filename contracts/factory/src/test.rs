@@ -4,6 +4,7 @@
 //! The Groth16 verifier is mocked but checks ALL four public inputs the chest sends
 //! (fingerprint, nullifier, chestId, recipient), so copy/replay behaviour is real.
 
+extern crate std;
 use super::*;
 use soroban_sdk::{
     contract as sdk_contract, contractimpl as sdk_contractimpl, symbol_short,
@@ -155,11 +156,26 @@ fn proof(env: &Env) -> Proof {
     }
 }
 
+fn sched(env: &Env, v: &[i128]) -> Vec<i128> {
+    let mut out = Vec::new(env);
+    for x in v {
+        out.push_back(*x);
+    }
+    out
+}
+
+/// Equal-prize chest: `slots` places of `amount` each (the convenience path).
 fn new_chest<'a>(s: &'a S, amount: i128, slots: u32, days: u32) -> (Address, ChestC<'a>) {
+    let v = std::vec![amount; slots as usize];
+    new_chest_prizes(s, &v, days)
+}
+
+/// Podium / tiered chest: place k (claim order) pays prizes[k].
+fn new_chest_prizes<'a>(s: &'a S, prizes: &[i128], days: u32) -> (Address, ChestC<'a>) {
     let q = String::from_str(&s.env, "Cuantos bits tiene un byte?");
     let addr = s
         .factory
-        .create_chest(&s.creator, &q, &fp(&s.env), &amount, &slots, &days);
+        .create_chest(&s.creator, &q, &fp(&s.env), &sched(&s.env, prizes), &days);
     let c = ChestC::new(&s.env, &addr);
     (addr, c)
 }
@@ -212,7 +228,7 @@ fn create_funds_chest_and_pays_creation_fee_to_treasury() {
     let info = c.get_info();
     assert_eq!(info.creator, s.creator);
     assert_eq!(info.slots, 3);
-    assert_eq!(info.amount_per_slot, 10 * XLM);
+    assert_eq!(info.prizes, sched(&s.env, &[10 * XLM, 10 * XLM, 10 * XLM]));
     assert_eq!(info.daily_fee_bps, 10);
     assert_eq!(info.expiry, T0 + 7 * DAY);
     assert_eq!(info.prize_pool, 30 * XLM);
@@ -556,7 +572,13 @@ fn failing_treasury_cannot_block_claim_or_close() {
     );
     let factory = ChestFactoryClient::new(&env, &factory_addr);
     let q = String::from_str(&env, "q");
-    let chest = factory.create_chest(&creator, &q, &fp(&env), &(10 * XLM), &3, &10);
+    let chest = factory.create_chest(
+        &creator,
+        &q,
+        &fp(&env),
+        &sched(&env, &[10 * XLM, 10 * XLM, 10 * XLM]),
+        &10,
+    );
     let c = ChestC::new(&env, &chest);
     let reserve = fee_on(30 * XLM, 10, 10);
     assert_eq!(c.get_info().fee_reserve, reserve);
@@ -596,8 +618,7 @@ fn chest_init_rejected_if_not_called_by_factory() {
         treasury: attacker.clone(),
         question: String::from_str(&s.env, "pwned"),
         fingerprint: fp(&s.env),
-        amount_per_slot: 1,
-        slots: 1,
+        prizes: sched(&s.env, &[1]),
         duration_days: 1,
         daily_fee_bps: 0,
         fee_reserve: 0,
@@ -621,23 +642,11 @@ fn duration_bounds_and_bad_amounts() {
     for d in [0u32, 31] {
         let e = s
             .factory
-            .try_create_chest(&s.creator, &q, &fp(&s.env), &XLM, &1, &d)
+            .try_create_chest(&s.creator, &q, &fp(&s.env), &sched(&s.env, &[XLM]), &d)
             .unwrap_err()
             .unwrap();
         assert_eq!(e, Error::BadDuration);
     }
-    let e = s
-        .factory
-        .try_create_chest(&s.creator, &q, &fp(&s.env), &0, &1, &5)
-        .unwrap_err()
-        .unwrap();
-    assert_eq!(e, Error::BadAmounts);
-    let e = s
-        .factory
-        .try_create_chest(&s.creator, &q, &fp(&s.env), &XLM, &0, &5)
-        .unwrap_err()
-        .unwrap();
-    assert_eq!(e, Error::BadAmounts);
     assert_eq!(s.factory.chest_count(), 0);
 }
 
@@ -661,7 +670,7 @@ fn set_fees_is_admin_only_and_chests_copy_fees() {
     let q = String::from_str(&s.env, "q");
     let e = s
         .factory
-        .try_create_chest(&s.creator, &q, &fp(&s.env), &XLM, &1, &11)
+        .try_create_chest(&s.creator, &q, &fp(&s.env), &sched(&s.env, &[XLM]), &11)
         .unwrap_err()
         .unwrap();
     assert_eq!(e, Error::BadDuration);
@@ -747,4 +756,124 @@ fn two_step_admin_handover() {
         s.factory.try_accept_admin().unwrap_err().unwrap(),
         Error::NoPendingAdmin
     );
+}
+
+// ---------------------------------------------------------------- podium / tiered prizes
+
+#[test]
+fn podium_each_place_receives_exactly_its_amount_then_sold_out() {
+    let s = setup();
+    let tiers = [50 * XLM, 20 * XLM, 10 * XLM];
+    let (addr, c) = new_chest_prizes(&s, &tiers, 30);
+    let reserve = fee_on(80 * XLM, 10, 30); // reserve is computed on the SUM
+    assert_eq!(c.get_info().fee_reserve, reserve);
+    assert_eq!(c.get_info().prize_pool, 80 * XLM);
+    assert_eq!(s.token.balance(&addr), 80 * XLM + reserve);
+    assert_eq!(c.next_prize(), Some((1, 50 * XLM)));
+
+    for (i, amt) in tiers.iter().enumerate() {
+        // fees accrue between claims; tiers must stay exact
+        s.env.ledger().with_mut(|l| l.timestamp = T0 + (i as u64 * 7) * DAY + 1);
+        let p = Address::generate(&s.env);
+        approve_n(&s, &addr, &p, i as u8 + 1);
+        c.claim(&p, &nul(&s.env, i as u8 + 1), &proof(&s.env));
+        assert_eq!(s.token.balance(&p), *amt, "place {}", i + 1);
+        check_invariant(&s, &addr, &c);
+    }
+    assert_eq!(c.get_info().claims, 3);
+    assert_eq!(c.get_info().prize_pool, 0);
+    assert_eq!(c.next_prize(), None);
+
+    // 4th claim -> SoldOut
+    let p4 = Address::generate(&s.env);
+    approve_n(&s, &addr, &p4, 4);
+    let err = c
+        .try_claim(&p4, &nul(&s.env, 4), &proof(&s.env))
+        .unwrap_err()
+        .unwrap();
+    assert_eq!(err, ChestErr::SoldOut);
+}
+
+#[test]
+fn podium_next_prize_tracks_the_claim_order() {
+    let s = setup();
+    let (addr, c) = new_chest_prizes(&s, &[50 * XLM, 20 * XLM, 10 * XLM], 7);
+    assert_eq!(c.next_prize(), Some((1, 50 * XLM)));
+    let p = Address::generate(&s.env);
+    approve_n(&s, &addr, &p, 1);
+    c.claim(&p, &nul(&s.env, 1), &proof(&s.env));
+    assert_eq!(c.next_prize(), Some((2, 20 * XLM)));
+    assert_eq!(c.get_info().claims, 1);
+}
+
+#[test]
+fn podium_refund_after_one_claim_is_unpaid_tiers_plus_leftover_reserve() {
+    let s = setup();
+    let (addr, c) = new_chest_prizes(&s, &[50 * XLM, 20 * XLM, 10 * XLM], 30);
+    let reserve = fee_on(80 * XLM, 10, 30);
+    let p = Address::generate(&s.env);
+    approve_n(&s, &addr, &p, 1);
+    c.claim(&p, &nul(&s.env, 1), &proof(&s.env));
+    assert_eq!(s.token.balance(&p), 50 * XLM);
+
+    advance(&s, 10 * DAY + 5);
+    let before = s.token.balance(&s.creator);
+    let t_before = s.token.balance(&s.treasury);
+    let refund = c.close();
+    let fee10 = fee_on(80 * XLM, 10, 10);
+    assert_eq!(refund, 30 * XLM + (reserve - fee10)); // unpaid 20+10 plus unused reserve
+    assert_eq!(s.token.balance(&s.creator), before + refund);
+    assert_eq!(s.token.balance(&s.treasury), t_before + fee10);
+    assert_eq!(s.token.balance(&s.factory_addr), 0);
+}
+
+#[test]
+fn podium_fees_never_touch_tiers_even_after_expiry() {
+    let s = setup();
+    let (addr, c) = new_chest_prizes(&s, &[5 * XLM + 1, 3 * XLM + 7, 2 * XLM + 3], 5);
+    let sum = (5 * XLM + 1) + (3 * XLM + 7) + (2 * XLM + 3);
+    advance(&s, 40 * DAY);
+    c.accrue_fees();
+    assert_eq!(c.get_info().prize_pool, sum);
+    check_invariant(&s, &addr, &c);
+    // last place still gets its exact tier if it were claimable; here chest expired:
+    let p = Address::generate(&s.env);
+    approve_n(&s, &addr, &p, 1);
+    assert_eq!(
+        c.try_claim(&p, &nul(&s.env, 1), &proof(&s.env)).unwrap_err().unwrap(),
+        ChestErr::ChestExpired
+    );
+}
+
+#[test]
+fn invalid_schedules_are_rejected() {
+    let s = setup();
+    let q = String::from_str(&s.env, "q");
+    let try_it = |v: Vec<i128>| {
+        s.factory
+            .try_create_chest(&s.creator, &q, &fp(&s.env), &v, &5)
+            .unwrap_err()
+            .unwrap()
+    };
+    // empty
+    assert_eq!(try_it(sched(&s.env, &[])), Error::BadSchedule);
+    // more than 50 places
+    assert_eq!(try_it(sched(&s.env, &std::vec![XLM; 51])), Error::BadSchedule);
+    // zero / negative tier anywhere
+    assert_eq!(try_it(sched(&s.env, &[XLM, 0, XLM])), Error::BadSchedule);
+    assert_eq!(try_it(sched(&s.env, &[XLM, -5])), Error::BadSchedule);
+    // sum overflow
+    assert_eq!(try_it(sched(&s.env, &[i128::MAX, 1])), Error::BadAmounts);
+    assert_eq!(s.factory.chest_count(), 0);
+    assert_eq!(s.token.balance(&s.factory_addr), 0);
+}
+
+#[test]
+fn fifty_places_is_accepted_and_equal_prizes_still_work() {
+    let s = setup();
+    let (_a, c) = new_chest_prizes(&s, &std::vec![XLM; 50], 3);
+    assert_eq!(c.get_info().slots, 50);
+    assert_eq!(c.get_info().prize_pool, 50 * XLM);
+    let (_b, c2) = new_chest(&s, 7 * XLM, 4, 3); // convenience path
+    assert_eq!(c2.get_info().prizes, sched(&s.env, &[7 * XLM; 4]));
 }

@@ -15,7 +15,8 @@
 //! so every exported function has <= 10 parameters (older SDK decoders).
 //!
 //! Fee model (prepaid reserve): the token balance is split in two buckets.
-//! - `prize_pool`: amount_per_slot * unclaimed slots. Fees can never touch it.
+//! - `prize_pool`: sum of the unpaid tiers of `prizes`. Fees can never touch it.
+//!   Place k (claim order, 0-based) receives exactly `prizes[k]`.
 //! - `fee_reserve`: prepaid at creation = prize_initial * bps * days / 10000.
 //! Daily fees (prize_initial * bps * elapsed_days / 10000) are taken ONLY from
 //! the reserve, lazily, and sent to `treasury`. Unused reserve is refunded on close.
@@ -64,8 +65,8 @@ pub struct ChestInit {
     pub treasury: Address,
     pub question: String,
     pub fingerprint: BytesN<32>,
-    pub amount_per_slot: i128,
-    pub slots: u32,
+    /// prize schedule, index = claim order (1st, 2nd, ...)
+    pub prizes: Vec<i128>,
     pub duration_days: u32,
     pub daily_fee_bps: u32,
     /// prepaid fee reserve, computed by the factory
@@ -81,14 +82,17 @@ pub struct ChestInfo {
     pub treasury: Address,
     pub question: String,
     pub fingerprint: BytesN<32>,
-    pub amount_per_slot: i128,
+    /// prize schedule, index = claim order; place k pays prizes[k]
+    pub prizes: Vec<i128>,
+    /// number of places (== prizes.len())
     pub slots: u32,
+    /// claims so far == the next place to be paid (0-based)
     pub claims: u32,
     pub expiry: u64,
     pub last_fee_ts: u64,
     pub daily_fee_bps: u32,
     pub closed: bool,
-    /// amount_per_slot * slots (base of the daily fee)
+    /// sum(prizes) (base of the daily fee)
     pub prize_initial: i128,
     /// unclaimed prize, untouchable by fees
     pub prize_pool: i128,
@@ -110,7 +114,11 @@ pub struct ChestOne;
 impl ChestOne {
     pub fn __constructor(env: Env, init: ChestInit) {
         let now = env.ledger().timestamp();
-        let prize = init.amount_per_slot * (init.slots as i128);
+        let mut prize: i128 = 0;
+        for p in init.prizes.iter() {
+            prize += p;
+        }
+        let slots = init.prizes.len();
         let info = ChestInfo {
             creator: init.creator,
             verifier: init.verifier,
@@ -118,8 +126,8 @@ impl ChestOne {
             treasury: init.treasury,
             question: init.question,
             fingerprint: init.fingerprint,
-            amount_per_slot: init.amount_per_slot,
-            slots: init.slots,
+            prizes: init.prizes,
+            slots,
             claims: 0,
             expiry: now + (init.duration_days as u64) * DAY,
             last_fee_ts: now,
@@ -188,15 +196,16 @@ impl ChestOne {
         }
 
         env.storage().persistent().set(&nkey, &true);
+        let place = info.claims; // 0-based; this winner takes prizes[place]
+        let amount = info.prizes.get(place).unwrap();
         info.claims += 1;
-        info.prize_pool -= info.amount_per_slot;
+        info.prize_pool -= amount;
         Self::save(&env, &info);
 
-        token::Client::new(&env, &info.token).transfer(&me, &recipient, &info.amount_per_slot);
-        env.events().publish(
-            (symbol_short!("claimed"), me),
-            (recipient, info.amount_per_slot),
-        );
+        token::Client::new(&env, &info.token).transfer(&me, &recipient, &amount);
+        // (recipient, place 1-based, amount paid)
+        env.events()
+            .publish((symbol_short!("claimed"), me), (recipient, place + 1, amount));
         Ok(())
     }
 
@@ -226,6 +235,15 @@ impl ChestOne {
         env.events()
             .publish((symbol_short!("closed"), env.current_contract_address()), refund);
         Ok(refund)
+    }
+
+    /// Next place to be paid, 1-based, with its amount; None when sold out or closed.
+    pub fn next_prize(env: Env) -> Option<(u32, i128)> {
+        let info = Self::load(&env);
+        if info.closed || info.claims >= info.slots {
+            return None;
+        }
+        Some((info.claims + 1, info.prizes.get(info.claims).unwrap()))
     }
 
     pub fn creator(env: Env) -> Address {

@@ -13,6 +13,7 @@ use soroban_sdk::{
 };
 
 const MAX_QUESTION_LEN: u32 = 280;
+const MAX_PLACES: u32 = 50;
 const MAX_LIST_LIMIT: u32 = 50;
 const MAX_DAILY_FEE_BPS: u32 = 100; // 1%/day hard cap
 
@@ -20,11 +21,14 @@ const MAX_DAILY_FEE_BPS: u32 = 100; // 1%/day hard cap
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 #[repr(u32)]
 pub enum Error {
+    /// prize sum overflows i128
     BadAmounts = 1,
     BadDuration = 2,
     BadFees = 3,
     QuestionTooLong = 4,
     NoPendingAdmin = 6,
+    /// empty, longer than 50, or a non-positive tier
+    BadSchedule = 7,
 }
 
 #[derive(Clone)]
@@ -51,8 +55,7 @@ pub struct ChestInit {
     pub treasury: Address,
     pub question: String,
     pub fingerprint: BytesN<32>,
-    pub amount_per_slot: i128,
-    pub slots: u32,
+    pub prizes: Vec<i128>,
     pub duration_days: u32,
     pub daily_fee_bps: u32,
     pub fee_reserve: i128,
@@ -110,14 +113,13 @@ impl ChestFactory {
         creator: Address,
         question: String,
         fingerprint: BytesN<32>,
-        amount_per_slot: i128,
-        slots: u32,
+        prizes: Vec<i128>,
         duration_days: u32,
     ) -> Result<Address, Error> {
         creator.require_auth();
         let cfg = Self::cfg(&env);
-        if amount_per_slot <= 0 || slots == 0 {
-            return Err(Error::BadAmounts);
+        if prizes.is_empty() || prizes.len() > MAX_PLACES {
+            return Err(Error::BadSchedule);
         }
         if duration_days == 0 || duration_days > cfg.max_duration_days {
             return Err(Error::BadDuration);
@@ -125,9 +127,13 @@ impl ChestFactory {
         if question.len() > MAX_QUESTION_LEN {
             return Err(Error::QuestionTooLong);
         }
-        let prize = amount_per_slot
-            .checked_mul(slots as i128)
-            .ok_or(Error::BadAmounts)?;
+        let mut prize: i128 = 0;
+        for p in prizes.iter() {
+            if p <= 0 {
+                return Err(Error::BadSchedule);
+            }
+            prize = prize.checked_add(p).ok_or(Error::BadAmounts)?;
+        }
         // Prepaid fee reserve: simple, on the initial prize, for the whole duration.
         let reserve = prize
             .checked_mul(cfg.daily_fee_bps as i128)
@@ -146,8 +152,7 @@ impl ChestFactory {
             treasury: cfg.treasury.clone(),
             question,
             fingerprint,
-            amount_per_slot,
-            slots,
+            prizes,
             duration_days,
             daily_fee_bps: cfg.daily_fee_bps,
             fee_reserve: reserve,
