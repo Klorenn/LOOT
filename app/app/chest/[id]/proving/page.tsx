@@ -8,7 +8,7 @@ import { recipientField } from "@/lib/recipient";
 import { proveChest } from "@/lib/zk";
 import { ensureTrustline } from "@/lib/trust";
 import { loadPlayer } from "@/lib/wallet";
-import { addressField, normalizeAnswer } from "@chestzk/sdk";
+import { addressField, normalizeAnswer } from "loot";
 import { isChestAddress } from "@/lib/factory-config";
 
 type Step = "calc" | "prove" | "send" | "done" | "error";

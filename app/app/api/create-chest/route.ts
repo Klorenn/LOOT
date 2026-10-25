@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createChestFromFingerprint } from "@chestzk/sdk";
+import { createChestFromFingerprint } from "loot";
 import { requireAdmin } from "@/lib/admin-auth";
 import { creatorSigner } from "@/lib/factory-server";
 
@@ -13,7 +13,7 @@ type Body = {
 };
 
 /**
- * Creates a chest through the ChestFactory (one contract per chest) using @chestzk/sdk,
+ * Creates a chest through the ChestFactory (one contract per chest) using loot,
  * signing as the server CREATOR account. The answer never reaches the server: the client
  * sends only the fingerprint (salt is derived from the on-chain question).
  */

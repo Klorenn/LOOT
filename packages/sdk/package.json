@@ -1,13 +1,13 @@
 {
-  "name": "@chestzk/sdk",
+  "name": "loot",
   "version": "0.2.0",
-  "description": "ChestZK SDK — create, read, claim and close one-contract-per-chest puzzle chests on Stellar (XLM, Groth16 ZK proofs).",
+  "description": "Loot SDK — create, read, claim and close one-contract-per-chest puzzle chests on Stellar (XLM, Groth16 ZK proofs).",
   "type": "module",
   "license": "MIT",
-  "author": "ChestZK",
+  "author": "Loot",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Klorenn/ChestZK.git",
+    "url": "https://github.com/Klorenn/LOOT",
     "directory": "packages/sdk"
   },
   "keywords": [
@@ -15,7 +15,7 @@
     "soroban",
     "zk",
     "groth16",
-    "chestzk",
+    "loot",
     "xlm"
   ],
   "main": "./dist/index.js",

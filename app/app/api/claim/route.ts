@@ -3,7 +3,7 @@ import { Keypair } from "@stellar/stellar-sdk";
 import { basicNodeSigner } from "@stellar/stellar-sdk/contract";
 import { Client, networks } from "chestzk-chest";
 import { NETWORK } from "@/lib/config";
-import { submitClaim } from "@chestzk/sdk";
+import { submitClaim } from "loot";
 import { relayerSigner } from "@/lib/factory-server";
 import { isChestAddress } from "@/lib/factory-config";
 import { clientIp, makeRateLimiter } from "@/lib/rate-limit";
@@ -38,7 +38,7 @@ export async function POST(req: NextRequest) {
 
     const body = (await req.json()) as Body;
 
-    // Factory chest: submit through @chestzk/sdk (relayer pays the fee, recipient signs nothing).
+    // Factory chest: submit through loot (relayer pays the fee, recipient signs nothing).
     if (body.chestAddress) {
       if (!isChestAddress(body.chestAddress)) {
         return NextResponse.json({ error: "bad chest address" }, { status: 400 });

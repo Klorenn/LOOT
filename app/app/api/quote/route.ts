@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { quoteCreate } from "@chestzk/sdk";
+import { quoteCreate } from "loot";
 import { creatorSigner } from "@/lib/factory-server";
 
 /** Fee breakdown shown before funding: prize + creation fee + fee reserve + simulated deploy cost. */

@@ -1,11 +1,11 @@
-# @chestzk/sdk
+# loot
 
-SDK for [ChestZK](https://github.com/Klorenn/ChestZK): one contract per puzzle chest on Stellar (testnet), prize in native XLM, claims proven with Groth16 (BN254) and sealed to the solver's address.
+SDK for [Loot](https://github.com/Klorenn/LOOT): one contract per puzzle chest on Stellar (testnet), prize in native XLM, claims proven with Groth16 (BN254) and sealed to the solver's address.
 
 Lives in `packages/sdk` (the repo's existing location).
 
 ```ts
-import { createChest, quoteCreate, claim, close, getChest, listChests, keypairSigner } from "@chestzk/sdk";
+import { createChest, quoteCreate, claim, close, getChest, listChests, keypairSigner } from "loot";
 
 const creator = keypairSigner("S...creator secret");
 const q = await quoteCreate({ amountPerSlotXlm: 2, slots: 3, durationDays: 3, creator: creator.publicKey });

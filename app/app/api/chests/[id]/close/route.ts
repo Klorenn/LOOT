@@ -4,7 +4,7 @@ import { basicNodeSigner } from "@stellar/stellar-sdk/contract";
 import { Client, networks } from "chestzk-chest";
 import { NETWORK } from "@/lib/config";
 import { requireAdmin } from "@/lib/admin-auth";
-import { close as sdkClose } from "@chestzk/sdk";
+import { close as sdkClose } from "loot";
 import { creatorSigner } from "@/lib/factory-server";
 import { isChestAddress } from "@/lib/factory-config";
 

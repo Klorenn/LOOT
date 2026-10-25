@@ -9,8 +9,8 @@ import { LogoChest } from "@/components/logo-chest";
 import { ExampleTag } from "@/components/app/example-tag";
 import { KV } from "@/components/app/kv";
 import { TEMPLATES, type ChestTemplate } from "@/lib/templates";
-import { fingerprintAnswer, normalizeAnswer, saltFromQuestion } from "@chestzk/sdk";
-import type { CreateQuote } from "@chestzk/sdk";
+import { fingerprintAnswer, normalizeAnswer, saltFromQuestion } from "loot";
+import type { CreateQuote } from "loot";
 
 const STEPS = [
   "Puzzle",

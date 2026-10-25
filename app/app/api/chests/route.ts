@@ -3,9 +3,9 @@ import { Keypair } from "@stellar/stellar-sdk";
 import { Client, networks } from "chestzk-chest";
 import { DEMO_CHEST, NETWORK } from "@/lib/config";
 import { listChests } from "@/lib/chest-store";
-import { getChest, listChests as listFactoryChests } from "@chestzk/sdk";
+import { getChest, listChests as listFactoryChests } from "loot";
 
-/** Chests from the ChestFactory (one contract each), read via @chestzk/sdk. */
+/** Chests from the ChestFactory (one contract each), read via loot. */
 async function factoryChests() {
   try {
     const addrs = await listFactoryChests();

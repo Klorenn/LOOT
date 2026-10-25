@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { DEMO_CHEST, DEMO_CHEST_FALLBACK } from "@/lib/config";
 import { getChestMeta } from "@/lib/chest-store";
-import { getChest, saltFromQuestion } from "@chestzk/sdk";
+import { getChest, saltFromQuestion } from "loot";
 import { isChestAddress } from "@/lib/factory-config";
 
 export async function GET(

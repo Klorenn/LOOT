@@ -1,5 +1,5 @@
 /**
- * @chestzk/sdk — one-contract-per-chest puzzle chests on Stellar with
+ * loot — one-contract-per-chest puzzle chests on Stellar with
  * address-bound Groth16 proofs.
  */
 export { NETWORK, CONTRACTS, FEES, DEFAULT_AMOUNT_PER_SLOT_STROOPS, STROOPS_PER_XLM, xlmToStroops, stroopsToXlm, } from "./config.js";

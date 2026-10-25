@@ -1,5 +1,5 @@
-/** Single source of truth for normalization + answer field: @chestzk/sdk. */
-export { answerToField, normalizeAnswer } from "@chestzk/sdk";
+/** Single source of truth for normalization + answer field: loot. */
+export { answerToField, normalizeAnswer } from "loot";
 
 export function randomSalt(): bigint {
   const rnd = crypto.getRandomValues(new Uint8Array(31));

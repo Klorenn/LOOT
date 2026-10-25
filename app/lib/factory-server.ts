@@ -1,5 +1,5 @@
 import "server-only";
-import { keypairSigner, type Signer } from "@chestzk/sdk";
+import { keypairSigner, type Signer } from "loot";
 
 /** Pays/creates/closes as the server creator account (admin-gated routes). */
 export function creatorSigner(): Signer | null {
