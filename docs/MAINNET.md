@@ -56,15 +56,26 @@ If a wasm entry expires it is archived and the factory cannot deploy chests (or 
 - Failed `--execute` halfway: uploads are idempotent (same hash); re-run. `factory-mainnet.json` is only written after the deploy tx succeeds, and the script refuses to overwrite it.
 - Verifier is immutable per factory (set in the constructor). A wrong verifier = redeploy the factory.
 
-## 5. App env (names are the contract; the app side is owned elsewhere)
+## 5. App env (Vercel project for mainnet; separate project/Blob store from testnet)
+Switch networks with `NEXT_PUBLIC_STELLAR_NETWORK=testnet|mainnet` (inlined at build: redeploy after changing it). Testnet needs nothing else.
+On mainnet the ids come only from env; if any of the four required ones is missing/invalid the app shows a red "configuration incomplete" banner and disables creating and claiming.
 ```
 NEXT_PUBLIC_STELLAR_NETWORK=mainnet
-NEXT_PUBLIC_RPC_URL=https://mainnet.sorobanrpc.com
+NEXT_PUBLIC_RPC_URL=<your mainnet Soroban RPC>     # primary; https://mainnet.sorobanrpc.com is the built-in fallback
 NEXT_PUBLIC_FACTORY_ID=<deployments/factory-mainnet.json .factory>
 NEXT_PUBLIC_VERIFIER_ID=<post-ceremony verifier>
 NEXT_PUBLIC_TREASURY=<TREASURY>
-RELAYER_SECRET=S...        # or OZ Channels credentials instead
-CRON_SECRET=<random>
-MAX_PRIZE_PER_PLACE_XLM=<cap>
-MAX_TOTAL_PRIZE_XLM=<cap>
+NEXT_PUBLIC_MAX_PRIZE_PER_PLACE_XLM=10             # beta caps, enforced in /create (defaults 10 / 50)
+NEXT_PUBLIC_MAX_TOTAL_PRIZE_XLM=50
+RELAYER_SECRET=S...                                # funded mainnet account, ~50 XLM float; or OZ Channels:
+RELAYER_API_KEY=... RELAYER_BASE_URL=<mainnet Channels URL>   # BASE_URL is required on mainnet
+CRON_SECRET=<random>                               # protects /api/cron/index-claims
+LOOT_READ_WRITE_TOKEN=<mainnet Blob store>
+RELAY_MAX_FEE_STROOPS=                             # optional, default 200000000 (20 XLM)
 ```
+Mainnet hides the attack demo (page, nav link, /api/attack*) and the legacy registry routes. Friendbot is testnet only: on mainnet the UI shows "Add XLM" (-> /wallet receive).
+
+## 6. Relayer and indexer notes
+- `/api/passkey/send` relays only: factory `create_chest`/`close`, chest `claim`/`close` (wasm hash must equal the factory's `chest_wasm_hash`), XLM SAC `transfer` authorized by its sender, and the passkey wallet deploy (wasm `97ce0478...`). One op, no source-account auth, resource fee <= `RELAY_MAX_FEE_STROOPS`. Rate limits (per IP 10/min, global 120/min; `RELAY_RATE_PER_IP_PER_MIN`, `RELAY_RATE_GLOBAL_PER_MIN`) are in-memory per serverless instance: add a Vercel Firewall rate-limit rule on `/api/passkey/send` and `/api/claim` for a real global cap.
+- `app/vercel.json` schedules `/api/cron/index-claims` every 15 min (needs a Vercel plan that allows it; Hobby is daily only, change the schedule). Vercel sends `Authorization: Bearer $CRON_SECRET`. The first run backfills the RPC retention window (~7 d) in batches; later runs are incremental. Events older than the RPC retention before the first run are not recoverable. The reader falls back to the live scan when no index exists.
+- Run `curl -H "authorization: Bearer $CRON_SECRET" https://<host>/api/cron/index-claims` once after deploy; it reports `caughtUp`.
