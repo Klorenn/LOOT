@@ -1,5 +1,5 @@
 /**
- * loot — one-contract-per-chest puzzle chests on Stellar with
+ * @findloot/sdk — one-contract-per-chest puzzle chests on Stellar with
  * address-bound Groth16 proofs.
  */
 export {

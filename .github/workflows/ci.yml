@@ -26,15 +26,60 @@ jobs:
 
   contracts:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: contracts/chest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: wasm32-unknown-unknown
-      - name: cargo test
+          targets: wasm32v1-none,wasm32-unknown-unknown
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            contracts/*/target
+          key: cargo-${{ hashFiles('contracts/*/Cargo.lock') }}
+      - name: Install stellar CLI
+        run: cargo install --locked stellar-cli --version 28.1.0
+      - name: legacy chest tests
         run: cargo test
-        env:
-          PATH: ${{ env.HOME }}/.cargo/bin:${{ env.PATH }}
+        working-directory: contracts/chest
+      - name: verifier tests
+        run: cargo test
+        working-directory: contracts/verifier
+      - name: build chest-one wasm (the factory tests import it)
+        run: stellar contract build
+        working-directory: contracts/chest-one
+      - name: factory tests
+        run: cargo test
+        working-directory: contracts/factory
+
+  sdk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/sdk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+
+  app-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test

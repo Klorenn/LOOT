@@ -1,11 +1,11 @@
-# loot
+# @findloot/sdk
 
 SDK for [Loot](https://github.com/Klorenn/LOOT): one contract per puzzle chest on Stellar (testnet), prize in native XLM, claims proven with Groth16 (BN254) and sealed to the solver's address.
 
 Lives in `packages/sdk` (the repo's existing location).
 
 ```ts
-import { createChest, quoteCreate, claim, close, getChest, listChests, keypairSigner } from "loot";
+import { createChest, quoteCreate, claim, close, getChest, listChests, keypairSigner } from "@findloot/sdk";
 
 const creator = keypairSigner("S...creator secret");
 

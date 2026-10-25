@@ -1,5 +1,5 @@
 {
-  "name": "loot",
+  "name": "@findloot/sdk",
   "version": "0.2.0",
   "description": "Loot SDK — create, read, claim and close one-contract-per-chest puzzle chests on Stellar (XLM, Groth16 ZK proofs).",
   "type": "module",
