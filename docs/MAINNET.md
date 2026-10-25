@@ -36,17 +36,18 @@ Then set `repo secret OPS_SECRET`, `repo var TTL_EXECUTE=true` (and `FACTORY_ID`
 | passkey smart-wallet wasm `97ce0478...` bump 67 d -> 180 d (42.2 KB) | ~49 |
 | first ops bump of the 3 protocol wasms to 170 d | ~2-3 |
 | relayer float (claim ~0.03 XLM each, ~1000 claims) | ~50 |
-| ops account (TTL upkeep, ~25 XLM/mo, 6 months) | ~150 |
+| ops account (TTL upkeep, ~26 XLM/mo incl. passkey wasm, 6 months) | ~160 |
 | ADMIN, TREASURY base reserve | 2-5 each |
 
-Deployer: ~85 XLM (uploads + deploy + passkey bump). Ops: ~150 XLM. Relayer: ~50 XLM. Total about 290 XLM (~$49).
+Deployer: ~85 XLM (uploads + deploy + passkey bump). Ops: ~160 XLM. Relayer: ~50 XLM. Total about 300 XLM (~).
 
 ## 3. TTL upkeep math
-Empirical rent from the simulations: ~100 stroops per byte per day (passkey: 48.99 XLM / (42,200 B x 113 d); chest-one upload: 17.5 XLM / (11,983 B x 120 d)).
-- Protocol wasms: factory 10.7 KB + chest-one 12.0 KB + verifier 18.1 KB = 40.8 KB; passkey wasm 42.2 KB; total ~83 KB.
-- 83,000 B x 100 stroops x 30 d = 249 M stroops = **~25 XLM/month = ~$4.2/mo** (about $2 without the passkey wasm, which is shared infra that may be someone else's to pay for).
-- Instances and index entries are ~1 KB each: ~0.3 XLM/month per live chest, and chest entries stop being bumped after close.
-- Cost is the rent actually consumed, so the weekly cadence (bump when < 60 d left, to 170 d) costs the same as any other schedule. Max TTL is 180 d, so a one-off yearly bump is impossible; the weekly job is the control.
+Measured on mainnet 2026-10-25 (engram `ops/mainnet-costs`, simulated): rent for 120 days of wasm = chest-one 17.51 XLM, factory 15.66, verifier 18.79; passkey wasm (42.2 KB) ~159 XLM/yr.
+- Protocol wasms (factory + chest-one + verifier) = 52.0 XLM per 120 d = **~158 XLM/yr = ~13 XLM/month = ~$2.2/mo**.
+- Passkey wallet wasm (shared infra, only if we carry it): ~159 XLM/yr = ~13 XLM/month = ~$2.2/mo. Total with it ~26 XLM/month = ~$4.4/mo.
+- Instances and index entries are ~1 KB each: well under 0.5 XLM/month per live chest, and closed chests stop being bumped.
+- Cost is the rent actually consumed, so cadence does not change it. Max TTL is 180 d, so a yearly one-off bump is impossible; the weekly job (bump when < 60 d left, to 170 d) is the control.
+- Note: the per-byte rate implied by these simulated totals is ~120 stroops/byte/day; it does not match the `F ~ 1,190 stroops/KB` figure in the engram note, which would give ~16.7 stroops/byte/day. Totals above are the simulated ones; re-measure with `ttl-bump.mjs` dry-run (it simulates the real ExtendFootprintTTL) before funding.
 
 If a wasm entry expires it is archived and the factory cannot deploy chests (or claims fail): the script reports `MISSING` and exits non-zero; restore it with a RestoreFootprint tx (`stellar contract restore` for contract data; wasm code entries need a footprint-level restore) then re-run.
 
