@@ -4,6 +4,7 @@ import { basicNodeSigner } from "@stellar/stellar-sdk/contract";
 import { Client } from "@findloot/chest";
 import { CONTRACTS, IS_MAINNET, NETWORK } from "@/lib/config";
 import { withRpcUrl } from "@/lib/rpc";
+import { relayLimit } from "@/lib/rate-limit";
 import { Address, xdr } from "@stellar/stellar-sdk";
 import { decodeRef } from "@/lib/chest-code";
 import { factoryAddressAt } from "@/lib/factory";
@@ -52,6 +53,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (relayLimit(req, "claim")) {
+      return NextResponse.json({ error: "too many requests" }, { status: 429, headers: { "retry-after": "60" } });
+    }
     const parsed = (await req.json().catch(() => null)) as Partial<Body> | null;
     if (!validBody(parsed)) {
       return NextResponse.json({ error: "bad request" }, { status: 400 });

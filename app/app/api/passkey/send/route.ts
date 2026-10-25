@@ -7,8 +7,10 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 import { Api, Server } from "@stellar/stellar-sdk/rpc";
-import { NETWORK } from "@/lib/config";
+import { IS_MAINNET, NETWORK } from "@/lib/config";
 import { pickRpcUrl } from "@/lib/rpc";
+import { relayLimit } from "@/lib/rate-limit";
+import { RELAY_MAX_FEE_STROOPS, vetRelayTx } from "@/lib/relay-guard";
 
 type Body = { xdr: string };
 
@@ -138,6 +140,9 @@ async function submitAsChannel(
     }
 
     console.info("[passkey/send] minResourceFee", sim.minResourceFee);
+    if (BigInt(sim.minResourceFee) > RELAY_MAX_FEE_STROOPS) {
+      throw new Error("fee above the relayer cap; transaction not relayed");
+    }
 
     const signed = assembleDeployTx(built, sim, kp);
     const sent = await rpc.sendTransaction(signed);
@@ -190,10 +195,32 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "xdr required" }, { status: 400 });
     }
 
+    const limited = relayLimit(req, "passkey-send");
+    if (limited) {
+      return NextResponse.json(
+        { error: "Too many requests. Try again in a minute." },
+        { status: 429, headers: { "retry-after": "60" } },
+      );
+    }
+
+    const secret = process.env.RELAYER_SECRET;
+    // Solo se retransmite lo que invoca NUESTROS contratos (ver lib/relay-policy.ts).
+    const verdict = await vetRelayTx(
+      body.xdr,
+      secret ? Keypair.fromSecret(secret).publicKey() : undefined,
+    );
+    if (!verdict.ok) {
+      console.warn("passkey/send rejected:", verdict.reason);
+      return NextResponse.json({ error: `not relayed: ${verdict.reason}` }, { status: 403 });
+    }
+
     const apiKey = process.env.RELAYER_API_KEY;
     const baseUrl =
       process.env.RELAYER_BASE_URL ||
-      "https://channels.openzeppelin.com/testnet";
+      (IS_MAINNET ? "" : "https://channels.openzeppelin.com/testnet");
+    if (apiKey && !baseUrl) {
+      return NextResponse.json({ error: "Set RELAYER_BASE_URL for mainnet Channels" }, { status: 500 });
+    }
 
     if (apiKey) {
       const { PasskeyServer } = await import("passkey-kit/server");
@@ -221,7 +248,6 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const secret = process.env.RELAYER_SECRET;
     if (!secret) {
       return NextResponse.json(
         {

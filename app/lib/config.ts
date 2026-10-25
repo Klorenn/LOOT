@@ -75,6 +75,10 @@ export const NETWORK = {
   explorerUrl: N.explorer as string,
 };
 
+/** Wasm canónico de la smart wallet passkey (passkey-kit); mismo hash en testnet y mainnet. */
+export const WALLET_WASM_HASH =
+  "97ce047884106b1c6c3bb40b8973cc48db1c4dad95c9e20462bf2c701daa764e";
+
 export const CONTRACTS = {
   /** Registro legacy (solo testnet). En mainnet no existe. */
   chest: IS_MAINNET ? "" : "CCOIK76OU7VHRK5PCE3RKQUDO6C6I7YMBHM3G24FVMZJ2I2ZESBGPHYZ",
