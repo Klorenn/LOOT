@@ -5,18 +5,27 @@
 //! (`contracts/chest`): Groth16 BN254 proof checked by an external verifier
 //! with public inputs [fingerprint, nullifier, chestId, recipient].
 //! Here `chestId` is the field element of THIS contract's address, so a proof
-//! is bound to one chest, one recipient and (via nullifier) one claim per player.
+//! is bound to one chest and one recipient. The nullifier is
+//! Poseidon(playerSecret, chestId); the circuit does NOT bind playerSecret to the
+//! recipient, so it limits replays of one proof, not claims per person.
 //!
 //! Init: `__constructor` runs only inside the deploy transaction, which only the
 //! factory can issue for this address (deployer = factory); there is no callable
-//! `init`, so it cannot be front-run or re-run.
+//! `init`, so it cannot be front-run or re-run. Args are packed into `ChestInit`
+//! so every exported function has <= 10 parameters (older SDK decoders).
 //!
 //! Fee model (prepaid reserve): the token balance is split in two buckets.
 //! - `prize_pool`: amount_per_slot * unclaimed slots. Fees can never touch it.
 //! - `fee_reserve`: prepaid at creation = prize_initial * bps * days / 10000.
 //! Daily fees (prize_initial * bps * elapsed_days / 10000) are taken ONLY from
 //! the reserve, lazily, and sent to `treasury`. Unused reserve is refunded on close.
+//! If the treasury transfer fails the fee is skipped (stays in the reserve), so
+//! claim and close can never be blocked by the treasury.
 //! Invariant: token balance == prize_pool + fee_reserve.
+//!
+//! TTL: no explicit extend_ttl here on purpose. Extending the instance also extends
+//! the shared wasm code entry, which made rent explode on testnet. Mainnet default
+//! persistent TTL (120 days) covers the 30-day max duration; ops can bump if needed.
 
 use soroban_sdk::{
     contract, contracterror, contractimpl, contracttype, symbol_short, token, vec, xdr::ToXdr,
@@ -24,8 +33,6 @@ use soroban_sdk::{
 };
 
 pub const DAY: u64 = 86_400;
-const TTL_THRESHOLD: u32 = 100_000;
-const TTL_EXTEND: u32 = 700_000; // ~40 days at 5s ledgers
 
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
@@ -45,6 +52,24 @@ pub struct Proof {
     pub a: BytesN<64>,
     pub b: BytesN<128>,
     pub c: BytesN<64>,
+}
+
+/// Constructor arguments packed in one struct (same shape in the factory).
+#[derive(Clone)]
+#[contracttype]
+pub struct ChestInit {
+    pub creator: Address,
+    pub verifier: Address,
+    pub token: Address,
+    pub treasury: Address,
+    pub question: String,
+    pub fingerprint: BytesN<32>,
+    pub amount_per_slot: i128,
+    pub slots: u32,
+    pub duration_days: u32,
+    pub daily_fee_bps: u32,
+    /// prepaid fee reserve, computed by the factory
+    pub fee_reserve: i128,
 }
 
 #[derive(Clone)]
@@ -83,46 +108,28 @@ pub struct ChestOne;
 
 #[contractimpl]
 impl ChestOne {
-    #[allow(clippy::too_many_arguments)]
-    pub fn __constructor(
-        env: Env,
-        creator: Address,
-        verifier: Address,
-        token: Address,
-        treasury: Address,
-        question: String,
-        fingerprint: BytesN<32>,
-        amount_per_slot: i128,
-        slots: u32,
-        duration_days: u32,
-        daily_fee_bps: u32,
-        fee_reserve: i128,
-    ) {
+    pub fn __constructor(env: Env, init: ChestInit) {
         let now = env.ledger().timestamp();
-        let prize = amount_per_slot * (slots as i128);
+        let prize = init.amount_per_slot * (init.slots as i128);
         let info = ChestInfo {
-            creator,
-            verifier,
-            token,
-            treasury,
-            question,
-            fingerprint,
-            amount_per_slot,
-            slots,
+            creator: init.creator,
+            verifier: init.verifier,
+            token: init.token,
+            treasury: init.treasury,
+            question: init.question,
+            fingerprint: init.fingerprint,
+            amount_per_slot: init.amount_per_slot,
+            slots: init.slots,
             claims: 0,
-            expiry: now + (duration_days as u64) * DAY,
+            expiry: now + (init.duration_days as u64) * DAY,
             last_fee_ts: now,
-            daily_fee_bps,
+            daily_fee_bps: init.daily_fee_bps,
             closed: false,
             prize_initial: prize,
             prize_pool: prize,
-            fee_reserve,
+            fee_reserve: init.fee_reserve,
         };
         env.storage().instance().set(&DataKey::Info, &info);
-        // Keep the chest (and its code) alive for its whole duration plus a margin,
-        // even if nobody touches it: ~17_280 ledgers per day at 5s.
-        let live = (duration_days + 2) * 17_280;
-        env.storage().instance().extend_ttl(live, live);
     }
 
     /// Public: anyone may charge the fees already due (from the reserve only).
@@ -168,18 +175,19 @@ impl ChestOne {
         publics.push_back(Self::field_from_address(&env, &recipient));
 
         let args = vec![&env, proof.into_val(&env), publics.into_val(&env)];
-        let ok: bool =
-            env.invoke_contract(&info.verifier, &Symbol::new(&env, "verify_proof"), args);
-        if !ok {
+        // try_: a malformed proof (verifier trap) is InvalidProof, not a host panic.
+        let res = env.try_invoke_contract::<bool, soroban_sdk::Error>(
+            &info.verifier,
+            &Symbol::new(&env, "verify_proof"),
+            args,
+        );
+        if !matches!(res, Ok(Ok(true))) {
             env.events()
                 .publish((symbol_short!("rejected"), me.clone()), nullifier);
             return Err(Error::InvalidProof);
         }
 
         env.storage().persistent().set(&nkey, &true);
-        env.storage()
-            .persistent()
-            .extend_ttl(&nkey, TTL_THRESHOLD, TTL_EXTEND);
         info.claims += 1;
         info.prize_pool -= info.amount_per_slot;
         Self::save(&env, &info);
@@ -240,9 +248,6 @@ impl ChestOne {
     }
 
     fn load(env: &Env) -> ChestInfo {
-        env.storage()
-            .instance()
-            .extend_ttl(TTL_THRESHOLD, TTL_EXTEND);
         env.storage().instance().get(&DataKey::Info).unwrap()
     }
 
@@ -251,7 +256,8 @@ impl ChestOne {
     }
 
     /// Simple (non-compounded) daily fee on the INITIAL prize, taken only from
-    /// `fee_reserve`. Accrual stops at expiry.
+    /// `fee_reserve`. Accrual stops at expiry. If the treasury transfer fails the
+    /// fee stays in the reserve and `last_fee_ts` is not advanced (retried later).
     fn accrue(env: &Env, info: &mut ChestInfo) -> i128 {
         if info.closed {
             return 0;
@@ -269,14 +275,17 @@ impl ChestOne {
         if fee > info.fee_reserve {
             fee = info.fee_reserve;
         }
-        info.last_fee_ts += days * DAY;
         if fee > 0 {
-            info.fee_reserve -= fee;
             let me = env.current_contract_address();
-            token::Client::new(env, &info.token).transfer(&me, &info.treasury, &fee);
+            let sent = token::Client::new(env, &info.token).try_transfer(&me, &info.treasury, &fee);
+            if !matches!(sent, Ok(Ok(()))) {
+                return 0;
+            }
+            info.fee_reserve -= fee;
             env.events()
                 .publish((Symbol::new(env, "fee_daily"), me), (fee, days as u32));
         }
+        info.last_fee_ts += days * DAY;
         fee
     }
 

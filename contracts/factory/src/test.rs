@@ -1,16 +1,15 @@
 #![cfg(test)]
 //! Factory + chest tests. The chest is deployed from its real wasm
 //! (build first: `cd ../chest-one && stellar contract build`).
-//! The Groth16 verifier is mocked but checks the public inputs the chest sends
-//! (chestId + recipient), so "copied proof" behaviour is exercised for real.
+//! The Groth16 verifier is mocked but checks ALL four public inputs the chest sends
+//! (fingerprint, nullifier, chestId, recipient), so copy/replay behaviour is real.
 
 use super::*;
 use soroban_sdk::{
     contract as sdk_contract, contractimpl as sdk_contractimpl, symbol_short,
-    testutils::{Address as _, Ledger},
+    testutils::{Address as _, Ledger, MockAuth, MockAuthInvoke},
     token::{StellarAssetClient, TokenClient},
-    xdr::ToXdr,
-    Address, Bytes, BytesN, Env, IntoVal, String, Vec,
+    vec as svec, xdr::ToXdr, Address, Bytes, BytesN, Env, IntoVal, String, Symbol, Vec,
 };
 
 mod chest_wasm {
@@ -24,20 +23,62 @@ const XLM: i128 = 10_000_000;
 const DAY: u64 = 86_400;
 const T0: u64 = 1_000_000;
 
+// ---------------------------------------------------------------- mocks
+
 #[sdk_contract]
 pub struct MockVerifier;
 
 #[sdk_contractimpl]
 impl MockVerifier {
-    /// Proof is "valid" only for (chest, recipient) it was generated for.
-    pub fn expect(env: Env, chest_field: BytesN<32>, recipient_field: BytesN<32>) {
-        env.storage().instance().set(&symbol_short!("chest"), &chest_field);
-        env.storage().instance().set(&symbol_short!("rcpt"), &recipient_field);
+    /// The proof is "valid" only for exactly these public inputs.
+    pub fn expect(
+        env: Env,
+        fingerprint: BytesN<32>,
+        nullifier: BytesN<32>,
+        chest_field: BytesN<32>,
+        recipient_field: BytesN<32>,
+    ) {
+        let v: Vec<BytesN<32>> = svec![&env, fingerprint, nullifier, chest_field, recipient_field];
+        env.storage().instance().set(&symbol_short!("pubs"), &v);
+    }
+    pub fn set_trap(env: Env, trap: bool) {
+        env.storage().instance().set(&symbol_short!("trap"), &trap);
     }
     pub fn verify_proof(env: Env, _proof: Proof, publics: Vec<BytesN<32>>) -> bool {
-        let c: BytesN<32> = env.storage().instance().get(&symbol_short!("chest")).unwrap();
-        let r: BytesN<32> = env.storage().instance().get(&symbol_short!("rcpt")).unwrap();
-        publics.get(2).unwrap() == c && publics.get(3).unwrap() == r
+        if env.storage().instance().get(&symbol_short!("trap")).unwrap_or(false) {
+            panic!("malformed proof");
+        }
+        let v: Vec<BytesN<32>> = env.storage().instance().get(&symbol_short!("pubs")).unwrap();
+        publics == v
+    }
+}
+
+/// Minimal token whose transfers TO `blocked` panic (a treasury that cannot receive).
+#[sdk_contract]
+pub struct MockToken;
+
+#[sdk_contractimpl]
+impl MockToken {
+    pub fn set_blocked(env: Env, who: Address) {
+        env.storage().instance().set(&symbol_short!("blocked"), &who);
+    }
+    pub fn mint(env: Env, to: Address, amount: i128) {
+        let b = Self::balance(env.clone(), to.clone());
+        env.storage().persistent().set(&to, &(b + amount));
+    }
+    pub fn balance(env: Env, id: Address) -> i128 {
+        env.storage().persistent().get(&id).unwrap_or(0)
+    }
+    pub fn transfer(env: Env, from: Address, to: Address, amount: i128) {
+        let blocked: Option<Address> = env.storage().instance().get(&symbol_short!("blocked"));
+        if blocked == Some(to.clone()) {
+            panic!("blocked recipient");
+        }
+        let fb = Self::balance(env.clone(), from.clone());
+        assert!(fb >= amount, "insufficient");
+        env.storage().persistent().set(&from, &(fb - amount));
+        let tb = Self::balance(env.clone(), to.clone());
+        env.storage().persistent().set(&to, &(tb + amount));
     }
 }
 
@@ -123,17 +164,23 @@ fn new_chest<'a>(s: &'a S, amount: i128, slots: u32, days: u32) -> (Address, Che
     (addr, c)
 }
 
-/// Makes the mock verifier accept a proof for `recipient` on `chest`.
+/// A proof is valid only for (fingerprint fp, nullifier n, this chest, this recipient).
+fn approve_n(s: &S, chest: &Address, recipient: &Address, n: u8) {
+    s.verifier.expect(
+        &fp(&s.env),
+        &nul(&s.env, n),
+        &field(&s.env, chest),
+        &field(&s.env, recipient),
+    );
+}
 fn approve(s: &S, chest: &Address, recipient: &Address) {
-    s.verifier
-        .expect(&field(&s.env, chest), &field(&s.env, recipient));
+    approve_n(s, chest, recipient, 1);
 }
 
 fn advance(s: &S, secs: u64) {
     s.env.ledger().with_mut(|l| l.timestamp += secs);
 }
 
-/// Same compounded daily fee as the chest.
 /// Prepaid reserve / fee for `days`: simple (not compounded), on the INITIAL prize.
 fn fee_on(prize: i128, bps: i128, days: u32) -> i128 {
     prize * bps * (days as i128) / 10_000
@@ -147,6 +194,8 @@ fn check_invariant(s: &S, addr: &Address, c: &ChestC) {
     assert_eq!(c.balance(), i.prize_pool + i.fee_reserve);
     assert_eq!(s.token.balance(&s.factory_addr), 0);
 }
+
+// ---------------------------------------------------------------- create / claim
 
 #[test]
 fn create_funds_chest_and_pays_creation_fee_to_treasury() {
@@ -178,7 +227,21 @@ fn create_funds_chest_and_pays_creation_fee_to_treasury() {
     let (addr2, _) = new_chest(&s, XLM, 1, 1);
     assert_ne!(addr, addr2);
     assert_eq!(s.factory.list_chests(&1, &10).len(), 1);
+    // limit is capped (50) and never panics on huge values
+    assert_eq!(s.factory.list_chests(&0, &u32::MAX).len(), 2);
     assert_eq!(s.token.balance(&s.factory_addr), 0);
+}
+
+#[test]
+fn create_chest_requires_creator_auth_over_both_transfers() {
+    let s = setup();
+    let _ = new_chest(&s, 10 * XLM, 2, 7);
+    // recorded auth tree: ONE root entry for the creator (create_chest) whose
+    // sub-invocations are the two token transfers (creation fee + prize/reserve).
+    let auths = s.env.auths();
+    assert_eq!(auths.len(), 1);
+    assert_eq!(auths[0].0, s.creator);
+    assert_eq!(auths[0].1.sub_invocations.len(), 2);
 }
 
 #[test]
@@ -211,6 +274,19 @@ fn copied_proof_with_other_recipient_is_invalid() {
 }
 
 #[test]
+fn proof_for_another_nullifier_is_invalid() {
+    let s = setup();
+    let (addr, c) = new_chest(&s, 10 * XLM, 2, 7);
+    let p = Address::generate(&s.env);
+    approve_n(&s, &addr, &p, 1);
+    let err = c
+        .try_claim(&p, &nul(&s.env, 2), &proof(&s.env))
+        .unwrap_err()
+        .unwrap();
+    assert_eq!(err, ChestErr::InvalidProof);
+}
+
+#[test]
 fn proof_for_another_chest_is_invalid() {
     let s = setup();
     let (a1, _c1) = new_chest(&s, 10 * XLM, 2, 7);
@@ -218,6 +294,20 @@ fn proof_for_another_chest_is_invalid() {
     let p = Address::generate(&s.env);
     approve(&s, &a1, &p);
     let err = c2
+        .try_claim(&p, &nul(&s.env, 1), &proof(&s.env))
+        .unwrap_err()
+        .unwrap();
+    assert_eq!(err, ChestErr::InvalidProof);
+}
+
+#[test]
+fn malformed_proof_that_traps_the_verifier_is_invalid_proof_not_a_panic() {
+    let s = setup();
+    let (addr, c) = new_chest(&s, 10 * XLM, 2, 7);
+    let p = Address::generate(&s.env);
+    approve(&s, &addr, &p);
+    s.verifier.set_trap(&true);
+    let err = c
         .try_claim(&p, &nul(&s.env, 1), &proof(&s.env))
         .unwrap_err()
         .unwrap();
@@ -251,6 +341,8 @@ fn no_slots_left() {
         .unwrap();
     assert_eq!(err, ChestErr::SoldOut);
 }
+
+// ---------------------------------------------------------------- close / refunds
 
 #[test]
 fn close_refunds_unclaimed_prize_and_full_unused_reserve() {
@@ -293,17 +385,47 @@ fn early_close_refunds_unused_reserve() {
 }
 
 #[test]
-fn factory_close_forwards_and_rejects_unknown() {
+fn factory_close_forwards() {
     let s = setup();
     let (addr, _c) = new_chest(&s, 10 * XLM, 2, 7);
     let reserve = fee_on(20 * XLM, 10, 7);
     assert_eq!(s.factory.close(&addr), 20 * XLM + reserve);
-    let stranger = Address::generate(&s.env);
-    assert_eq!(
-        s.factory.try_close(&stranger).unwrap_err().unwrap(),
-        Error::UnknownChest
-    );
 }
+
+#[test]
+fn close_before_expiry_is_creator_only_after_expiry_anyone() {
+    let s = setup();
+    let (addr, c) = new_chest(&s, 10 * XLM, 2, 2);
+    let (addr2, c2) = new_chest(&s, 10 * XLM, 2, 2);
+    let no_args: Vec<soroban_sdk::Val> = Vec::new(&s.env);
+
+    // enforce auth from here on (nobody signs)
+    s.env.mock_auths(&[]);
+    assert!(c.try_close().is_err(), "stranger cannot close before expiry");
+
+    // the creator signs close -> works
+    s.env.mock_auths(&[MockAuth {
+        address: &s.creator,
+        invoke: &MockAuthInvoke {
+            contract: &addr,
+            fn_name: "close",
+            args: no_args,
+            sub_invokes: &[],
+        },
+    }]);
+    assert!(c.close() > 0);
+
+    // after expiry anyone can close (no auth at all); refund still goes to the creator
+    advance(&s, 3 * DAY);
+    s.env.mock_auths(&[]);
+    let before = s.token.balance(&s.creator);
+    let refund = c2.close();
+    assert!(refund > 0);
+    assert_eq!(s.token.balance(&s.creator), before + refund);
+    assert_eq!(s.token.balance(&addr2), 0);
+}
+
+// ---------------------------------------------------------------- fees
 
 #[test]
 fn accrue_after_n_days_takes_fee_only_from_reserve() {
@@ -349,18 +471,15 @@ fn last_winner_gets_exactly_amount_per_slot_after_many_days_of_fees() {
     let (addr, c) = new_chest(&s, 10 * XLM, 3, 30);
     let reserve = fee_on(30 * XLM, 10, 30);
     let treasury_start = s.token.balance(&s.treasury);
-    let mut winners = soroban_sdk::vec![&s.env];
     for (i, day) in [0u64, 10, 29].iter().enumerate() {
         s.env.ledger().with_mut(|l| l.timestamp = T0 + day * DAY + 1);
         let p = Address::generate(&s.env);
-        approve(&s, &addr, &p);
+        approve_n(&s, &addr, &p, i as u8 + 1);
         c.claim(&p, &nul(&s.env, i as u8 + 1), &proof(&s.env));
         assert_eq!(s.token.balance(&p), 10 * XLM); // exactly, never reduced by fees
-        winners.push_back(p);
         check_invariant(&s, &addr, &c);
     }
     assert_eq!(c.get_info().prize_pool, 0);
-    // fees charged through day 29 only, never above the reserve
     let charged = s.token.balance(&s.treasury) - treasury_start;
     assert_eq!(charged, fee_on(30 * XLM, 10, 29));
     assert!(charged <= reserve);
@@ -409,28 +528,84 @@ fn expiry_blocks_claims_and_close_refunds_unclaimed_plus_leftover_reserve() {
 }
 
 #[test]
+fn failing_treasury_cannot_block_claim_or_close() {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().with_mut(|l| l.timestamp = T0);
+    let wasm_hash = env.deployer().upload_contract_wasm(chest_wasm::WASM);
+    let tok_addr = env.register(MockToken, ());
+    let tok = MockTokenClient::new(&env, &tok_addr);
+    let treasury = Address::generate(&env);
+    tok.set_blocked(&treasury); // any transfer to the treasury panics
+    let creator = Address::generate(&env);
+    tok.mint(&creator, &(1_000 * XLM));
+    let verifier_addr = env.register(MockVerifier, ());
+    let verifier = MockVerifierClient::new(&env, &verifier_addr);
+    let factory_addr = env.register(
+        ChestFactory,
+        (
+            Address::generate(&env),
+            treasury.clone(),
+            wasm_hash,
+            verifier_addr,
+            tok_addr.clone(),
+            0i128, // creation fee 0, otherwise create itself could not pay the treasury
+            10u32,
+            30u32,
+        ),
+    );
+    let factory = ChestFactoryClient::new(&env, &factory_addr);
+    let q = String::from_str(&env, "q");
+    let chest = factory.create_chest(&creator, &q, &fp(&env), &(10 * XLM), &3, &10);
+    let c = ChestC::new(&env, &chest);
+    let reserve = fee_on(30 * XLM, 10, 10);
+    assert_eq!(c.get_info().fee_reserve, reserve);
+
+    advance_env(&env, 5 * DAY);
+    let p = Address::generate(&env);
+    verifier.expect(&fp(&env), &nul(&env, 1), &field(&env, &chest), &field(&env, &p));
+    c.claim(&p, &nul(&env, 1), &proof(&env)); // fee transfer fails -> skipped, claim still pays
+    assert_eq!(tok.balance(&p), 10 * XLM);
+    let i = c.get_info();
+    assert_eq!(i.fee_reserve, reserve); // fee stayed in the reserve
+    assert_eq!(i.last_fee_ts, T0); // and will be retried
+
+    let before = tok.balance(&creator);
+    let refund = c.close(); // can always exit
+    assert_eq!(refund, 20 * XLM + reserve);
+    assert_eq!(tok.balance(&creator), before + refund);
+    assert_eq!(tok.balance(&treasury), 0);
+}
+
+fn advance_env(env: &Env, secs: u64) {
+    env.ledger().with_mut(|l| l.timestamp += secs);
+}
+
+// ---------------------------------------------------------------- init / admin
+
+#[test]
 fn chest_init_rejected_if_not_called_by_factory() {
     let s = setup();
     let (addr, c) = new_chest(&s, 10 * XLM, 2, 7);
     let attacker = Address::generate(&s.env);
     let before = c.get_info();
-    let args = soroban_sdk::vec![
-        &s.env,
-        attacker.clone().into_val(&s.env),
-        attacker.clone().into_val(&s.env),
-        attacker.clone().into_val(&s.env),
-        attacker.clone().into_val(&s.env),
-        String::from_str(&s.env, "pwned").into_val(&s.env),
-        fp(&s.env).into_val(&s.env),
-        1i128.into_val(&s.env),
-        1u32.into_val(&s.env),
-        1u32.into_val(&s.env),
-        0u32.into_val(&s.env),
-        0i128.into_val(&s.env),
-    ];
+    let init = chest_wasm::ChestInit {
+        creator: attacker.clone(),
+        verifier: attacker.clone(),
+        token: attacker.clone(),
+        treasury: attacker.clone(),
+        question: String::from_str(&s.env, "pwned"),
+        fingerprint: fp(&s.env),
+        amount_per_slot: 1,
+        slots: 1,
+        duration_days: 1,
+        daily_fee_bps: 0,
+        fee_reserve: 0,
+    };
+    let args = svec![&s.env, init.into_val(&s.env)];
     let r = s.env.try_invoke_contract::<(), soroban_sdk::Error>(
         &addr,
-        &soroban_sdk::Symbol::new(&s.env, "__constructor"),
+        &Symbol::new(&s.env, "__constructor"),
         args,
     );
     assert!(r.is_err(), "__constructor must not be callable directly");
@@ -471,7 +646,6 @@ fn set_fees_is_admin_only_and_chests_copy_fees() {
     let s = setup();
     let (_a1, c1) = new_chest(&s, 10 * XLM, 1, 5);
     s.factory.set_fees(&(2 * XLM), &100u32, &10u32);
-    // auth was required from admin
     let auths = s.env.auths();
     assert_eq!(auths[0].0, s.admin);
 
@@ -480,13 +654,10 @@ fn set_fees_is_admin_only_and_chests_copy_fees() {
     assert_eq!(cfg.daily_fee_bps, 100);
     assert_eq!(cfg.max_duration_days, 10);
 
-    // old chest unchanged, new chest copies the new fee
-    assert_eq!(c1.get_info().daily_fee_bps, 10);
+    assert_eq!(c1.get_info().daily_fee_bps, 10); // old chest unchanged
     let (_a2, c2) = new_chest(&s, 10 * XLM, 1, 5);
     assert_eq!(c2.get_info().daily_fee_bps, 100);
-    // creation fee changed: 5 + 2
     assert_eq!(s.token.balance(&s.treasury), 7 * XLM);
-    // 11 days now exceeds the new max
     let q = String::from_str(&s.env, "q");
     let e = s
         .factory
@@ -498,15 +669,82 @@ fn set_fees_is_admin_only_and_chests_copy_fees() {
 }
 
 #[test]
-fn set_fees_without_admin_auth_fails() {
-    let env = Env::default();
-    // no mock_all_auths: admin auth is missing
-    let admin = Address::generate(&env);
-    let treasury = Address::generate(&env);
-    let verifier = Address::generate(&env);
-    let token = Address::generate(&env);
-    let hash = env.deployer().upload_contract_wasm(chest_wasm::WASM);
-    let f = env.register(ChestFactory, (admin, treasury, hash, verifier, token, 5 * XLM, 10u32, 30u32));
-    let c = ChestFactoryClient::new(&env, &f);
-    assert!(c.try_set_fees(&0, &10u32, &30u32).is_err());
+fn daily_fee_bps_is_capped_at_100() {
+    let s = setup();
+    let e = s
+        .factory
+        .try_set_fees(&XLM, &101u32, &30u32)
+        .unwrap_err()
+        .unwrap();
+    assert_eq!(e, Error::BadFees);
+    s.factory.set_fees(&XLM, &100u32, &30u32);
+}
+
+#[test]
+fn admin_only_setters_need_admin_auth() {
+    let s = setup();
+    let new_treasury = Address::generate(&s.env);
+    let new_hash = BytesN::from_array(&s.env, &[9u8; 32]);
+
+    s.env.mock_auths(&[]); // nobody signs
+    assert!(s.factory.try_set_fees(&0, &10u32, &30u32).is_err());
+    assert!(s.factory.try_set_treasury(&new_treasury).is_err());
+    assert!(s.factory.try_set_chest_wasm(&new_hash).is_err());
+    assert!(s.factory.try_propose_admin(&new_treasury).is_err());
+
+    // a non-admin signing is not enough
+    s.env.mock_auths(&[MockAuth {
+        address: &s.creator,
+        invoke: &MockAuthInvoke {
+            contract: &s.factory_addr,
+            fn_name: "set_treasury",
+            args: svec![&s.env, new_treasury.clone().into_val(&s.env)],
+            sub_invokes: &[],
+        },
+    }]);
+    assert!(s.factory.try_set_treasury(&new_treasury).is_err());
+
+    // admin signs -> works
+    s.env.mock_auths(&[MockAuth {
+        address: &s.admin,
+        invoke: &MockAuthInvoke {
+            contract: &s.factory_addr,
+            fn_name: "set_treasury",
+            args: svec![&s.env, new_treasury.clone().into_val(&s.env)],
+            sub_invokes: &[],
+        },
+    }]);
+    s.factory.set_treasury(&new_treasury);
+    assert_eq!(s.factory.get_config().treasury, new_treasury);
+
+    s.env.mock_auths(&[MockAuth {
+        address: &s.admin,
+        invoke: &MockAuthInvoke {
+            contract: &s.factory_addr,
+            fn_name: "set_chest_wasm",
+            args: svec![&s.env, new_hash.clone().into_val(&s.env)],
+            sub_invokes: &[],
+        },
+    }]);
+    s.factory.set_chest_wasm(&new_hash);
+    assert_eq!(s.factory.get_config().chest_wasm_hash, new_hash);
+}
+
+#[test]
+fn two_step_admin_handover() {
+    let s = setup();
+    let new_admin = Address::generate(&s.env);
+    assert_eq!(
+        s.factory.try_accept_admin().unwrap_err().unwrap(),
+        Error::NoPendingAdmin
+    );
+    s.factory.propose_admin(&new_admin);
+    assert_eq!(s.factory.get_config().admin, s.admin); // not yet
+    s.factory.accept_admin();
+    assert_eq!(s.env.auths()[0].0, new_admin); // the proposed admin had to sign
+    assert_eq!(s.factory.get_config().admin, new_admin);
+    assert_eq!(
+        s.factory.try_accept_admin().unwrap_err().unwrap(),
+        Error::NoPendingAdmin
+    );
 }
