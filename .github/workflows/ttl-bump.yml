@@ -1,0 +1,52 @@
+name: TTL bump
+
+# Weekly upkeep of factory / chest / wasm ledger-entry TTLs (see scripts/ops/ttl-bump.mjs).
+# Dry-run unless the repo variable TTL_EXECUTE == 'true'. Secret: OPS_SECRET (funded ops account).
+on:
+  schedule:
+    - cron: "17 6 * * 1"   # Mondays 06:17 UTC
+  workflow_dispatch:
+    inputs:
+      network:
+        description: Network
+        type: choice
+        options: [testnet, mainnet]
+        default: mainnet
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ttl-bump-${{ inputs.network || 'mainnet' }}
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    env:
+      NETWORK: ${{ inputs.network || 'mainnet' }}
+      FACTORY_ID: ${{ vars.FACTORY_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+      - name: Install app deps (provides @stellar/stellar-sdk)
+        working-directory: app
+        run: pnpm install --frozen-lockfile
+      - name: Bump TTLs
+        env:
+          OPS_SECRET: ${{ secrets.OPS_SECRET }}
+          TTL_EXECUTE: ${{ vars.TTL_EXECUTE }}
+        run: |
+          if [ "$TTL_EXECUTE" = "true" ]; then
+            node scripts/ops/ttl-bump.mjs --execute --threshold-days 60 --target-days 170
+          else
+            echo "TTL_EXECUTE != true -> dry-run"
+            node scripts/ops/ttl-bump.mjs --threshold-days 60 --target-days 170
+          fi
