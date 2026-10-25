@@ -9,8 +9,8 @@ import { LogoChest } from "@/components/logo-chest";
 import { ExampleTag } from "@/components/app/example-tag";
 import { KV } from "@/components/app/kv";
 import { TEMPLATES, type ChestTemplate } from "@/lib/templates";
-import { answerToField, randomSalt } from "@/lib/answer";
-import { poseidon2, fieldToHex } from "@/lib/zk";
+import { fingerprintAnswer, normalizeAnswer, saltFromQuestion } from "@chestzk/sdk";
+import type { CreateQuote } from "@chestzk/sdk";
 
 const STEPS = [
   "Puzzle",
@@ -19,10 +19,6 @@ const STEPS = [
   "Expiry",
   "Review & fund",
 ] as const;
-
-function normalizeAnswer(a: string) {
-  return a.trim().toLowerCase().replace(/\s+/g, "");
-}
 
 export default function CreateChestPage() {
   const [step, setStep] = useState(0);
@@ -34,36 +30,51 @@ export default function CreateChestPage() {
   const [hashOk, setHashOk] = useState(false);
   const [prize, setPrize] = useState(TEMPLATES[2].prize);
   const [difficulty, setDifficulty] = useState(2);
-  const [expires, setExpires] = useState("");
+  const [durationDays, setDurationDays] = useState(7);
+  const [quote, setQuote] = useState<CreateQuote | null>(null);
+  const [quoteErr, setQuoteErr] = useState<string | null>(null);
   const [maxClaims, setMaxClaims] = useState(TEMPLATES[2].maxClaims);
   const [fieldErr, setFieldErr] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{
-    chestId: number;
+    chestId: string;
     link: string;
     widget: string;
     explorer: string | null;
   } | null>(null);
 
+  // Fee breakdown shown BEFORE signing/funding (review step).
   useEffect(() => {
-    if (!expires) {
-      const d = new Date();
-      d.setDate(d.getDate() + 7);
-      setExpires(d.toISOString().slice(0, 16));
-    }
-  }, [expires]);
+    if (step !== STEPS.length - 1) return;
+    let cancelled = false;
+    setQuote(null);
+    setQuoteErr(null);
+    fetch(
+      `/api/quote?amount=${prize}&slots=${maxClaims}&days=${durationDays}`,
+    )
+      .then(async (r) => {
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error || "quote failed");
+        if (!cancelled) setQuote(d as CreateQuote);
+      })
+      .catch((e) => !cancelled && setQuoteErr(String(e.message || e)));
+    return () => {
+      cancelled = true;
+    };
+  }, [step, prize, maxClaims, durationDays]);
 
   async function hashAnswer() {
-    const n = normalizeAnswer(answer);
-    if (!n) {
+    if (!normalizeAnswer(answer)) {
       setHashHex(null);
       setHashOk(false);
       return;
     }
-    const salt = BigInt(7);
-    const fp = await poseidon2(answerToField(n), salt);
-    setHashHex(fieldToHex(fp));
+    const { fingerprintHex } = await fingerprintAnswer(
+      answer,
+      saltFromQuestion(question),
+    );
+    setHashHex(fingerprintHex);
     setHashOk(true);
     setFieldErr((e) => ({ ...e, answer: "" }));
   }
@@ -85,7 +96,8 @@ export default function CreateChestPage() {
     if (step === 0 && !question.trim()) e.question = "Puzzle text is required.";
     if (step === 1 && !hashOk) e.answer = "Enter an answer and blur to hash locally.";
     if (step === 2 && prize < 1) e.prize = "Reward must be ≥ 1.";
-    if (step === 3 && !expires) e.expires = "Pick an expiry.";
+    if (step === 3 && !(durationDays >= 1 && durationDays <= 30))
+      e.expires = "Duration must be 1 to 30 days.";
     setFieldErr(e);
     return Object.keys(e).length === 0;
   }
@@ -104,11 +116,11 @@ export default function CreateChestPage() {
     setBusy(true);
     setError(null);
     try {
-      const salt = randomSalt();
-      const n = normalizeAnswer(answer);
-      const fp = await poseidon2(answerToField(n), salt);
-      const fingerprintHex = fieldToHex(fp);
-      const deadline = Math.floor(new Date(expires).getTime() / 1000) || 0;
+      // salt is derived from the on-chain question (see SDK saltFromQuestion)
+      const { fingerprintHex } = await fingerprintAnswer(
+        answer,
+        saltFromQuestion(question),
+      );
 
       let adminKey = sessionStorage.getItem("chestzk.adminKey") || "";
       if (!adminKey) {
@@ -122,11 +134,11 @@ export default function CreateChestPage() {
           "x-admin-key": adminKey,
         },
         body: JSON.stringify({
+          question,
           fingerprintHex,
-          salt: salt.toString(),
-          prize,
-          maxClaims,
-          deadline,
+          amountPerSlotXlm: prize,
+          slots: maxClaims,
+          durationDays,
           meta: {
             template: tpl.id,
             question,
@@ -142,7 +154,7 @@ export default function CreateChestPage() {
       }
       if (!res.ok) throw new Error(data.error || "Could not create");
       setResult({
-        chestId: data.chestId,
+        chestId: data.chestAddress,
         link: data.link,
         widget: data.widget,
         explorer: data.explorer,
@@ -375,14 +387,16 @@ export default function CreateChestPage() {
               {step === 3 && (
                 <>
                   <Field
-                    label="Expires"
-                    hint="Unclaimed prize returns to you after expiry."
+                    label="Duration (days)"
+                    hint="1 to 30. After that nobody can claim; unclaimed prize and unused fee reserve return to you on close."
                     error={fieldErr.expires}
                   >
                     <Input
-                      type="datetime-local"
-                      value={expires}
-                      onChange={(e) => setExpires(e.target.value)}
+                      type="number"
+                      min={1}
+                      max={30}
+                      value={durationDays}
+                      onChange={(e) => setDurationDays(Number(e.target.value))}
                       className="h-11 rounded-[10px] font-mono"
                     />
                   </Field>
@@ -421,16 +435,43 @@ export default function CreateChestPage() {
                     {diffLabel}
                   </p>
                   <p>
-                    <span className="text-[var(--dim)]">Expires · </span>
-                    {expires || "—"}
+                    <span className="text-[var(--dim)]">Duration · </span>
+                    {durationDays} days
                   </p>
                   <p>
                     <span className="text-[var(--dim)]">Max claims · </span>
                     {maxClaims}
                   </p>
-                  <p className="text-[var(--dim)]">
-                    Deploy cost covered by relayer on testnet.
-                  </p>
+                  <div className="mt-2 space-y-1 rounded-[10px] border border-[var(--line)] p-3">
+                    <p className="text-[var(--dim)] uppercase">
+                      Breakdown (XLM)
+                    </p>
+                    {quote ? (
+                      <>
+                        <p>Prize ({maxClaims} x {prize}) · {quote.prizeXlm}</p>
+                        <p>Creation fee (non-refundable) · {quote.creationFeeXlm}</p>
+                        <p>
+                          Fee reserve ({quote.dailyFeeBps / 100}%/day x{" "}
+                          {quote.durationDays} days, unused part refunded) ·{" "}
+                          {quote.feeReserveXlm}
+                        </p>
+                        <p>
+                          Network / deploy cost
+                          {quote.networkEstimateFromSimulation
+                            ? " (simulated)"
+                            : " (estimate)"}{" "}
+                          · {quote.networkEstimateXlm}
+                        </p>
+                        <p className="text-[var(--gold)]">
+                          Total · {quote.totalXlm}
+                        </p>
+                      </>
+                    ) : quoteErr ? (
+                      <p className="text-[var(--red)]">{quoteErr}</p>
+                    ) : (
+                      <p className="text-[var(--dim)]">Calculating…</p>
+                    )}
+                  </div>
                 </div>
               )}
 
@@ -500,7 +541,7 @@ export default function CreateChestPage() {
                   { label: "Hash", value: previewHash },
                   {
                     label: "Expires",
-                    value: expires ? expires.replace("T", " ") : "—",
+                    value: `${durationDays} days`,
                   },
                 ]}
               />

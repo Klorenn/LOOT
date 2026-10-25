@@ -8,6 +8,8 @@ import { recipientField } from "@/lib/recipient";
 import { proveChest } from "@/lib/zk";
 import { ensureTrustline } from "@/lib/trust";
 import { loadPlayer } from "@/lib/wallet";
+import { addressField, normalizeAnswer } from "@chestzk/sdk";
+import { isChestAddress } from "@/lib/factory-config";
 
 type Step = "calc" | "prove" | "send" | "done" | "error";
 
@@ -51,7 +53,10 @@ export default function ProvingPage() {
           router.replace(`/enter?next=/chest/${id}`);
           return;
         }
-        const answer = sessionStorage.getItem(`chestzk.answer.${id}`);
+        const rawAnswer = sessionStorage.getItem(`chestzk.answer.${id}`);
+        // same normalization as chest creation (SDK): trim, lowercase, strip accents/spaces
+        const answer = rawAnswer ? normalizeAnswer(rawAnswer) : rawAnswer;
+        const factoryChest = isChestAddress(id);
         let salt = sessionStorage.getItem(`chestzk.salt.${id}`);
         if (!answer) {
           router.replace(`/chest/${id}`);
@@ -83,7 +88,7 @@ export default function ProvingPage() {
           answer,
           salt: salt!,
           playerSecret: player.playerSecret,
-          chestId: String(id),
+          chestId: factoryChest ? addressField(id).decimal : String(id),
           recipientField: recipient,
         });
         setTimings({
@@ -97,7 +102,7 @@ export default function ProvingPage() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            chestId: Number(id),
+            ...(factoryChest ? { chestAddress: id } : { chestId: Number(id) }),
             recipient: player.publicKey,
             nullifierHex: result.nullifierHex,
             proof: result.proof,

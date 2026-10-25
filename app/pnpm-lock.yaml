@@ -11,6 +11,9 @@ importers:
       '@base-ui/react':
         specifier: ^1.9.0
         version: 1.9.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@chestzk/sdk':
+        specifier: file:../packages/sdk
+        version: file:../packages/sdk
       '@noble/hashes':
         specifier: ^2.4.0
         version: 2.4.0
@@ -261,6 +264,10 @@ packages:
     peerDependenciesMeta:
       '@types/react':
         optional: true
+
+  '@chestzk/sdk@file:../packages/sdk':
+    resolution: {directory: ../packages/sdk, type: directory}
+    engines: {node: '>=20'}
 
   '@dotenvx/dotenvx@1.75.1':
     resolution: {integrity: sha512-/BITOC9dmS/edY2zQwZNicQ059O6RKabtQfyEafV0nGtfYRNHYy1DIPiYVcov40+tob9hfmBnbR963dS+EQ1DQ==}
@@ -3606,6 +3613,18 @@ snapshots:
       use-sync-external-store: 1.7.0(react@19.3.0)
     optionalDependencies:
       '@types/react': 19.3.0
+
+  '@chestzk/sdk@file:../packages/sdk':
+    dependencies:
+      '@stellar/stellar-sdk': 16.3.0
+      circomlibjs: 0.1.7
+      snarkjs: 0.7.6
+    transitivePeerDependencies:
+      - bufferutil
+      - debug
+      - react-native-b4a
+      - supports-color
+      - utf-8-validate
 
   '@dotenvx/dotenvx@1.75.1':
     dependencies:

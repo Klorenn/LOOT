@@ -4,6 +4,9 @@ import { basicNodeSigner } from "@stellar/stellar-sdk/contract";
 import { Client, networks } from "chestzk-chest";
 import { NETWORK } from "@/lib/config";
 import { requireAdmin } from "@/lib/admin-auth";
+import { close as sdkClose } from "@chestzk/sdk";
+import { creatorSigner } from "@/lib/factory-server";
+import { isChestAddress } from "@/lib/factory-config";
 
 /**
  * Cierra el cofre y retira el remanente (creator auth).
@@ -20,6 +23,24 @@ export async function POST(
       return NextResponse.json({ error: "CREATOR_SECRET missing" }, { status: 500 });
     }
     const { id } = await ctx.params;
+
+    // Factory chest: unclaimed prize + unused fee reserve go back to the creator.
+    if (isChestAddress(id)) {
+      const signer = creatorSigner();
+      if (!signer) {
+        return NextResponse.json({ error: "CREATOR_SECRET missing" }, { status: 500 });
+      }
+      const r = await sdkClose({ chestAddress: id, signer });
+      return NextResponse.json({
+        ok: true,
+        chestId: id,
+        refunded: r.refundedStroops.toString(),
+        refundedXlm: r.refundedXlm,
+        hash: r.txHash,
+        explorer: `https://stellar.expert/explorer/testnet/tx/${r.txHash}`,
+      });
+    }
+
     const chestId = Number(id);
     if (!Number.isFinite(chestId)) {
       return NextResponse.json({ error: "bad id" }, { status: 400 });

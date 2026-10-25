@@ -3,8 +3,13 @@ import { Keypair } from "@stellar/stellar-sdk";
 import { basicNodeSigner } from "@stellar/stellar-sdk/contract";
 import { Client, networks } from "chestzk-chest";
 import { NETWORK } from "@/lib/config";
+import { submitClaim } from "@chestzk/sdk";
+import { relayerSigner } from "@/lib/factory-server";
+import { isChestAddress } from "@/lib/factory-config";
 
 type Body = {
+  /** factory chest (contract address); when set, chestId is ignored */
+  chestAddress?: string;
   chestId: number;
   recipient: string;
   nullifierHex: string;
@@ -26,6 +31,30 @@ export async function POST(req: NextRequest) {
     }
 
     const body = (await req.json()) as Body;
+
+    // Factory chest: submit through @chestzk/sdk (relayer pays the fee, recipient signs nothing).
+    if (body.chestAddress) {
+      if (!isChestAddress(body.chestAddress)) {
+        return NextResponse.json({ error: "bad chest address" }, { status: 400 });
+      }
+      const signer = relayerSigner();
+      if (!signer) {
+        return NextResponse.json({ error: "RELAYER_SECRET missing" }, { status: 500 });
+      }
+      const { txHash } = await submitClaim({
+        chestAddress: body.chestAddress,
+        recipient: body.recipient,
+        nullifierHex: body.nullifierHex,
+        proof: body.proof,
+        signer,
+      });
+      return NextResponse.json({
+        ok: true,
+        hash: txHash,
+        explorer: `https://stellar.expert/explorer/testnet/tx/${txHash}`,
+      });
+    }
+
     const kp = Keypair.fromSecret(secret);
     const { signTransaction } = basicNodeSigner(kp, NETWORK.passphrase);
 

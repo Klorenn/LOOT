@@ -1,12 +1,42 @@
 import { NextRequest, NextResponse } from "next/server";
 import { DEMO_CHEST, DEMO_CHEST_FALLBACK } from "@/lib/config";
 import { getChestMeta } from "@/lib/chest-store";
+import { getChest, saltFromQuestion } from "@chestzk/sdk";
+import { isChestAddress } from "@/lib/factory-config";
 
 export async function GET(
   _req: NextRequest,
   ctx: { params: Promise<{ id: string }> },
 ) {
   const { id } = await ctx.params;
+
+  // Factory chest (contract address): everything is read on-chain through the SDK.
+  if (isChestAddress(id)) {
+    try {
+      const c = await getChest(id);
+      return NextResponse.json({
+        id,
+        address: c.address,
+        template: "bounty",
+        question: c.question,
+        salt: saltFromQuestion(c.question).toString(),
+        fingerprintHex: c.fingerprintHex,
+        prize: Number(c.amountPerSlotXlm),
+        prizeLabel: `${c.amountPerSlotXlm} XLM`,
+        maxClaims: c.slots,
+        claims: c.claims,
+        slotsLeft: c.slotsLeft,
+        balanceXlm: c.balanceXlm,
+        expiry: c.expiry.toISOString(),
+        closed: c.closed,
+        expired: c.expired,
+        creator: c.creator,
+      });
+    } catch {
+      return NextResponse.json({ error: "not found" }, { status: 404 });
+    }
+  }
+
   const n = Number(id);
 
   if (n === DEMO_CHEST.id || n === DEMO_CHEST_FALLBACK.id) {

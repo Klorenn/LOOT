@@ -3,6 +3,32 @@ import { Keypair } from "@stellar/stellar-sdk";
 import { Client, networks } from "chestzk-chest";
 import { DEMO_CHEST, NETWORK } from "@/lib/config";
 import { listChests } from "@/lib/chest-store";
+import { getChest, listChests as listFactoryChests } from "@chestzk/sdk";
+
+/** Chests from the ChestFactory (one contract each), read via @chestzk/sdk. */
+async function factoryChests() {
+  try {
+    const addrs = await listFactoryChests();
+    const all = await Promise.all(
+      addrs.map((a) => getChest(a).catch(() => null)),
+    );
+    return all.filter((c) => c !== null).map((c) => ({
+      address: c.address,
+      question: c.question,
+      amountPerSlotXlm: c.amountPerSlotXlm,
+      slots: c.slots,
+      claims: c.claims,
+      slotsLeft: c.slotsLeft,
+      balanceXlm: c.balanceXlm,
+      expiry: c.expiry.toISOString(),
+      closed: c.closed,
+      expired: c.expired,
+      creator: c.creator,
+    }));
+  } catch {
+    return [];
+  }
+}
 
 /** true = exists on-chain, false = ChestNotFound (#1), null = could not verify. */
 async function existsOnChain(id: number): Promise<boolean | null> {
@@ -40,5 +66,5 @@ export async function GET() {
   const chests = await Promise.all(
     all.map(async (c) => ({ ...c, onchain: await existsOnChain(c.id) })),
   );
-  return NextResponse.json({ chests });
+  return NextResponse.json({ chests, factory: await factoryChests() });
 }
