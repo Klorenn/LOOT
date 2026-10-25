@@ -1,0 +1,341 @@
+import { Address, nativeToScVal, xdr } from "@stellar/stellar-sdk";
+import {
+  CONTRACTS,
+  FEES,
+  NETWORK,
+  stroopsToXlm,
+  xlmToStroops,
+} from "./config.js";
+import { type ChainOpts, type Signer, invoke, read, simulate } from "./chain.js";
+import { normalizeAnswer } from "./normalize.js";
+import {
+  addressField,
+  answerToField,
+  fieldToHex,
+  fingerprintAnswer,
+  poseidon2,
+  saltFromQuestion,
+} from "./fingerprint.js";
+import { type CircuitArtifacts, proveChest } from "./zk.js";
+import { hash } from "@stellar/stellar-sdk";
+
+export type SdkOpts = ChainOpts & {
+  /** Override the factory address (default: CONTRACTS.factory). */
+  factory?: string;
+};
+
+const factoryId = (o?: SdkOpts) => o?.factory ?? CONTRACTS.factory;
+
+const addr = (a: string) => new Address(a).toScVal();
+const bytes = (hex: string) => xdr.ScVal.scvBytes(Buffer.from(hex, "hex"));
+const u32 = (n: number) => nativeToScVal(n, { type: "u32" });
+const i128 = (n: bigint) => nativeToScVal(n, { type: "i128" });
+const str = (s: string) => nativeToScVal(s, { type: "string" });
+
+export type FactoryConfig = {
+  admin: string;
+  treasury: string;
+  chestWasmHash: string;
+  verifier: string;
+  token: string;
+  creationFee: bigint;
+  dailyFeeBps: number;
+  maxDurationDays: number;
+};
+
+export async function getFactoryConfig(o?: SdkOpts): Promise<FactoryConfig> {
+  const c = await read<Record<string, unknown>>(factoryId(o), "get_config", [], o);
+  return {
+    admin: c.admin as string,
+    treasury: c.treasury as string,
+    chestWasmHash: Buffer.from(c.chest_wasm_hash as Uint8Array).toString("hex"),
+    verifier: c.verifier as string,
+    token: c.token as string,
+    creationFee: c.creation_fee as bigint,
+    dailyFeeBps: Number(c.daily_fee_bps),
+    maxDurationDays: Number(c.max_duration_days),
+  };
+}
+
+// --------------------------------------------------------------------- quote
+
+export type CreateQuote = {
+  /** amount x slots, locked in the chest */
+  prizeXlm: string;
+  creationFeeXlm: string;
+  /** simple upper bound: dailyFeeBps/10000 x days x prize (compounding is slightly lower) */
+  feeReserveXlm: string;
+  /** network fee estimate from simulation (resource fee + inclusion), or a fallback */
+  networkEstimateXlm: string;
+  networkEstimateFromSimulation: boolean;
+  /** prize + creation fee + fee reserve + network estimate */
+  totalXlm: string;
+  dailyFeeBps: number;
+  durationDays: number;
+};
+
+export type CreateParams = {
+  question: string;
+  answer: string;
+  amountPerSlotXlm: number | string;
+  slots: number;
+  durationDays: number;
+};
+
+const FALLBACK_NETWORK_STROOPS = 5_000_000n; // 0.5 XLM
+
+/**
+ * Breakdown to show BEFORE signing. Pass `creator` (the G… that will pay) to get a
+ * simulated network cost; without it a conservative fallback is used.
+ */
+export async function quoteCreate(
+  p: Omit<CreateParams, "question" | "answer"> & { question?: string; answer?: string; creator?: string },
+  o?: SdkOpts,
+): Promise<CreateQuote> {
+  validateParams(p.amountPerSlotXlm, p.slots, p.durationDays);
+  let cfg: Pick<FactoryConfig, "creationFee" | "dailyFeeBps">;
+  try {
+    cfg = await getFactoryConfig(o);
+  } catch {
+    cfg = { creationFee: xlmToStroops(FEES.creationFeeXlm), dailyFeeBps: FEES.dailyFeeBps };
+  }
+  const prize = xlmToStroops(p.amountPerSlotXlm) * BigInt(p.slots);
+  const reserve = (prize * BigInt(cfg.dailyFeeBps) * BigInt(p.durationDays)) / 10_000n;
+
+  let network = FALLBACK_NETWORK_STROOPS;
+  let fromSim = false;
+  if (p.creator) {
+    try {
+      const question = p.question ?? "quote";
+      const { fingerprintHex } = await fingerprintAnswer(p.answer ?? "x", saltFromQuestion(question));
+      const { sim } = await simulate(
+        factoryId(o),
+        "create_chest",
+        createArgs(p.creator, question, fingerprintHex, xlmToStroops(p.amountPerSlotXlm), p.slots, p.durationDays),
+        { ...o, source: p.creator },
+      );
+      network = BigInt(sim.minResourceFee) + 100n;
+      fromSim = true;
+    } catch {
+      /* creator unfunded or not enough XLM yet: keep the fallback */
+    }
+  }
+  const total = prize + cfg.creationFee + reserve + network;
+  return {
+    prizeXlm: stroopsToXlm(prize),
+    creationFeeXlm: stroopsToXlm(cfg.creationFee),
+    feeReserveXlm: stroopsToXlm(reserve),
+    networkEstimateXlm: stroopsToXlm(network),
+    networkEstimateFromSimulation: fromSim,
+    totalXlm: stroopsToXlm(total),
+    dailyFeeBps: cfg.dailyFeeBps,
+    durationDays: p.durationDays,
+  };
+}
+
+function validateParams(amount: number | string, slots: number, days: number) {
+  if (!(xlmToStroops(amount) > 0n)) throw new Error("amountPerSlotXlm must be > 0");
+  if (!Number.isInteger(slots) || slots < 1) throw new Error("slots must be an integer >= 1");
+  if (!Number.isInteger(days) || days < 1 || days > FEES.maxDurationDays) {
+    throw new Error(`durationDays must be an integer between 1 and ${FEES.maxDurationDays}`);
+  }
+}
+
+function createArgs(
+  creator: string,
+  question: string,
+  fingerprintHex: string,
+  amountStroops: bigint,
+  slots: number,
+  days: number,
+): xdr.ScVal[] {
+  return [addr(creator), str(question), bytes(fingerprintHex), i128(amountStroops), u32(slots), u32(days)];
+}
+
+// -------------------------------------------------------------------- create
+
+export async function createChest(
+  p: CreateParams & { signer: Signer } & SdkOpts,
+): Promise<{ chestAddress: string; txHash: string; fingerprintHex: string }> {
+  validateParams(p.amountPerSlotXlm, p.slots, p.durationDays);
+  if (!p.question.trim()) throw new Error("question is required");
+  if (!normalizeAnswer(p.answer)) throw new Error("answer is required");
+  const { fingerprintHex } = await fingerprintAnswer(p.answer, saltFromQuestion(p.question));
+  const r = await invoke(
+    factoryId(p),
+    "create_chest",
+    createArgs(p.signer.publicKey, p.question, fingerprintHex, xlmToStroops(p.amountPerSlotXlm), p.slots, p.durationDays),
+    p.signer,
+    p,
+  );
+  return { chestAddress: String(r.returnValue), txHash: r.hash, fingerprintHex };
+}
+
+// ---------------------------------------------------------------------- read
+
+export type Chest = {
+  address: string;
+  creator: string;
+  question: string;
+  fingerprintHex: string;
+  token: string;
+  treasury: string;
+  verifier: string;
+  amountPerSlot: bigint;
+  amountPerSlotXlm: string;
+  slots: number;
+  claims: number;
+  slotsLeft: number;
+  expiry: Date;
+  lastFeeTs: number;
+  dailyFeeBps: number;
+  closed: boolean;
+  expired: boolean;
+  /** live token balance of the chest (stroops) */
+  balance: bigint;
+  balanceXlm: string;
+  /** unclaimed prize (stroops); fees never touch it */
+  prizePool: bigint;
+  /** prepaid fees not yet charged (stroops); unused part is refunded on close */
+  feeReserve: bigint;
+};
+
+export async function getChest(address: string, o?: ChainOpts): Promise<Chest> {
+  const [i, balance] = await Promise.all([
+    read<Record<string, unknown>>(address, "get_info", [], o),
+    read<bigint>(address, "balance", [], o),
+  ]);
+  const expiry = new Date(Number(i.expiry as bigint) * 1000);
+  const amountPerSlot = i.amount_per_slot as bigint;
+  const slots = Number(i.slots);
+  const claims = Number(i.claims);
+  const closed = Boolean(i.closed);
+  return {
+    address,
+    creator: i.creator as string,
+    question: i.question as string,
+    fingerprintHex: Buffer.from(i.fingerprint as Uint8Array).toString("hex"),
+    token: i.token as string,
+    treasury: i.treasury as string,
+    verifier: i.verifier as string,
+    amountPerSlot,
+    amountPerSlotXlm: stroopsToXlm(amountPerSlot),
+    slots,
+    claims,
+    slotsLeft: closed ? 0 : slots - claims,
+    expiry,
+    lastFeeTs: Number(i.last_fee_ts as bigint),
+    dailyFeeBps: Number(i.daily_fee_bps),
+    closed,
+    expired: Date.now() > expiry.getTime(),
+    balance,
+    balanceXlm: stroopsToXlm(balance),
+    prizePool: i.prize_pool as bigint,
+    feeReserve: i.fee_reserve as bigint,
+  };
+}
+
+/** All chest contract addresses created by the factory (oldest first). */
+export async function listChests(o?: SdkOpts): Promise<string[]> {
+  const total = Number(await read<number>(factoryId(o), "chest_count", [], o));
+  const out: string[] = [];
+  const page = 50;
+  for (let start = 0; start < total; start += page) {
+    const part = await read<string[]>(factoryId(o), "list_chests", [u32(start), u32(page)], o);
+    out.push(...part);
+  }
+  return out;
+}
+
+// --------------------------------------------------------------------- claim
+
+export type ClaimParams = {
+  chestAddress: string;
+  answer: string;
+  /** G… or C… that receives the prize (bound into the proof). */
+  recipient: string;
+  /** Pays the tx fee. For gasless/passkey flows give a relayer-backed signer with `submit`. */
+  signer: Signer;
+  /**
+   * Secret that makes the nullifier unique per player. Default: derived from the
+   * recipient address (one claim per recipient and chest).
+   */
+  playerSecret?: bigint;
+  /** Legacy chests only: override the salt (default derives from the question). */
+  salt?: bigint;
+  circuit?: CircuitArtifacts;
+} & SdkOpts;
+
+export function defaultPlayerSecret(recipient: string): bigint {
+  const arr = Buffer.from(hash(Buffer.from(`chestzk:player:${recipient}`, "utf8")));
+  arr[0] = 0;
+  return BigInt("0x" + arr.toString("hex"));
+}
+
+export class WrongAnswerError extends Error {
+  constructor() {
+    super("answer does not match the chest fingerprint");
+    this.name = "WrongAnswerError";
+  }
+}
+
+/**
+ * Generates the Groth16 proof client-side and submits `claim`.
+ * The winner always receives exactly amount_per_slot (fees come from the reserve only).
+ */
+export async function claim(p: ClaimParams): Promise<{ txHash: string; nullifierHex: string }> {
+  const chest = await getChest(p.chestAddress, p);
+  const salt = p.salt ?? saltFromQuestion(chest.question);
+  const answerField = answerToField(normalizeAnswer(p.answer));
+  const fp = fieldToHex(await poseidon2(answerField, salt));
+  if (fp !== chest.fingerprintHex) throw new WrongAnswerError();
+
+  const proved = await proveChest(
+    {
+      answer: answerField,
+      salt,
+      playerSecret: p.playerSecret ?? defaultPlayerSecret(p.recipient),
+      chestId: BigInt(addressField(p.chestAddress).decimal),
+      recipient: BigInt(addressField(p.recipient).decimal),
+    },
+    p.circuit,
+  );
+  const proofScVal = xdr.ScVal.scvMap(
+    (["a", "b", "c"] as const).map(
+      (k) =>
+        new xdr.ScMapEntry({
+          key: xdr.ScVal.scvSymbol(k),
+          val: xdr.ScVal.scvBytes(Buffer.from(proved.proof[k], "hex")),
+        }),
+    ),
+  );
+  const r = await invoke(
+    p.chestAddress,
+    "claim",
+    [addr(p.recipient), bytes(proved.nullifierHex), proofScVal],
+    p.signer,
+    { ...p, cpuInstructions: 100_000_000 },
+  );
+  return { txHash: r.hash, nullifierHex: proved.nullifierHex };
+}
+
+// --------------------------------------------------------------------- close
+
+/** Creator only. Charges due fees and refunds the remaining balance to the creator. */
+export async function close(
+  p: { chestAddress: string; signer: Signer } & ChainOpts,
+): Promise<{ txHash: string; refundedStroops: bigint; refundedXlm: string }> {
+  const r = await invoke(p.chestAddress, "close", [], p.signer, p);
+  const refunded = BigInt(r.returnValue as bigint);
+  return { txHash: r.hash, refundedStroops: refunded, refundedXlm: stroopsToXlm(refunded) };
+}
+
+/** Public: charge the daily fees already due (anyone can call). */
+export async function accrueFees(
+  p: { chestAddress: string; signer: Signer } & ChainOpts,
+): Promise<{ txHash: string; feeStroops: bigint }> {
+  const r = await invoke(p.chestAddress, "accrue_fees", [], p.signer, p);
+  return { txHash: r.hash, feeStroops: BigInt(r.returnValue as bigint) };
+}
+
+export { NETWORK };

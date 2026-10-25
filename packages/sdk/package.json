@@ -1,7 +1,7 @@
 {
-  "name": "chestzk",
-  "version": "0.1.0",
-  "description": "ChestZK SDK — create, read, and claim puzzle chests on Stellar (XLM, ZK proofs).",
+  "name": "@chestzk/sdk",
+  "version": "0.2.0",
+  "description": "ChestZK SDK — create, read, claim and close one-contract-per-chest puzzle chests on Stellar (XLM, Groth16 ZK proofs).",
   "type": "module",
   "license": "MIT",
   "author": "ChestZK",
@@ -9,10 +9,6 @@
     "type": "git",
     "url": "https://github.com/Klorenn/ChestZK.git",
     "directory": "packages/sdk"
-  },
-  "homepage": "https://github.com/Klorenn/ChestZK",
-  "bugs": {
-    "url": "https://github.com/Klorenn/ChestZK/issues"
   },
   "keywords": [
     "stellar",
@@ -36,15 +32,19 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "test": "node --test --import tsx test/*.test.ts",
+    "e2e": "tsx scripts/e2e.ts",
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "@stellar/stellar-sdk": "^16.0.1",
-    "chestzk-chest": "file:../chestzk-chest",
-    "circomlibjs": "^0.1.7"
+    "@stellar/stellar-sdk": "16.3.0",
+    "circomlibjs": "^0.1.7",
+    "snarkjs": "^0.7.6"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
+    "@types/snarkjs": "^0.7.9",
+    "tsx": "^4.19.0",
     "typescript": "^5.6.2"
   },
   "engines": {

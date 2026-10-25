@@ -1,36 +1,33 @@
-# chestzk
+# @chestzk/sdk
 
-SDK for [ChestZK](https://github.com/Klorenn/ChestZK) — puzzle chests on Stellar with ZK proofs sealed to the solver’s address.
+SDK for [ChestZK](https://github.com/Klorenn/ChestZK): one contract per puzzle chest on Stellar (testnet), prize in native XLM, claims proven with Groth16 (BN254) and sealed to the solver's address.
 
-Prize token for the demo: **native XLM** (no swaps).
-
-```bash
-npm i chestzk
-```
+Lives in `packages/sdk` (the repo's existing location).
 
 ```ts
-import {
-  createChestClient,
-  fingerprintAnswer,
-  CONTRACTS,
-  NETWORK,
-} from "chestzk";
+import { createChest, quoteCreate, claim, close, getChest, listChests, keypairSigner } from "@chestzk/sdk";
 
-const { fingerprintHex } = await fingerprintAnswer("alexandria", 7n);
-const client = createChestClient({
-  rpcUrl: NETWORK.rpcUrl,
-  networkPassphrase: NETWORK.passphrase,
-  publicKey: "G…", // or C… smart account
-});
+const creator = keypairSigner("S...creator secret");
+const q = await quoteCreate({ amountPerSlotXlm: 2, slots: 3, durationDays: 3, creator: creator.publicKey });
+// q: prize, 5 XLM creation fee, exact fee reserve (0.1%/day x days, unused part refunded), simulated network cost
 
-// client.create_chest / get_chest / claim / close — via generated bindings
-console.log(fingerprintHex, CONTRACTS.xlm);
+const { chestAddress } = await createChest({ question: "Capital of Portugal?", answer: "Lisboa",
+  amountPerSlotXlm: 2, slots: 3, durationDays: 3, signer: creator });
+const { txHash } = await claim({ chestAddress, answer: "lisboa", recipient: "G... or C...", signer: feePayer });
+console.log(await getChest(chestAddress), (await listChests()).length);
+await close({ chestAddress, signer: creator }); // unclaimed prize + unused fee reserve back to creator
 ```
 
-## Notes
+## Model
 
-- Answers are normalized (`trim`, lowercase, strip accents/spaces) before hashing.
-- Full browser `claim` (snarkjs + passkey/wallet) lives in the app; this package ships config, fingerprint helpers, and the Soroban client.
-- Scoped `@chestzk/sdk` can replace this name once the npm org exists.
+- `Chest` contract per chest; `ChestFactory.create_chest` deploys, initializes and funds it (the factory never holds funds).
+- Creator pays: prize (`amount x slots`, untouchable by fees), 5 XLM creation fee to the treasury, and a prepaid fee reserve (`prize x 0.1% x days`, exact). Daily fees come only from the reserve; winners always get exactly `amountPerSlot`.
+- Answers are normalized (trim, lowercase, strip accents, remove all spaces) and hashed `Poseidon(answerField, salt)`. The factory has no salt parameter, so the salt is derived from the on-chain question (`saltFromQuestion`).
+- The proof's `chestId` is the field of the chest contract address; `recipient` is the field of the winner address.
+- `Signer = { publicKey, signTransaction, submit? }`: use `keypairSigner` for a G account or provide `submit` to go through a relayer (OZ Channels). `claim` needs no signature from the recipient, so passkey (C...) recipients are paid via any fee-paying signer.
+- Proof generation needs the circuit artifacts: browser `/zk/chest.wasm` + `/zk/chest_final.zkey`; Node `CHESTZK_ZK_DIR` (default `app/public/zk`) or the `circuit` option.
+- On testnet, deploying a chest costs tens of XLM in Soroban rent; `quoteCreate` shows the simulated figure.
 
-MIT · https://github.com/Klorenn/ChestZK
+Scripts: `npm test`, `npm run e2e` (create, claim, close on testnet using `chestzk-e2e-*` stellar-cli identities).
+
+MIT
