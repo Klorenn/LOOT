@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # ChestZK · compila el circuito y hace el setup Groth16 (BN254/bn128).
 # Uso: ./scripts/setup.sh   (desde circuits/)
+# OJO: setup de UNA sola parte (toxic waste conocido por quien lo corre). Sirve para dev/testnet.
+# Para mainnet usar la ceremonia multi-parte: circuits/ceremony/README.md
 set -euo pipefail
 
 CIRCOM="${CIRCOM:-$HOME/.local/bin/circom2}"
