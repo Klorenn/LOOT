@@ -1,0 +1,37 @@
+[INFO]  snarkJS: Reading r1cs
+[INFO]  snarkJS: Reading tauG1
+[INFO]  snarkJS: Reading tauG2
+[INFO]  snarkJS: Reading alphatauG1
+[INFO]  snarkJS: Reading betatauG1
+[INFO]  snarkJS: Circuit hash: 
+		53305403 0f713a0a 2069f7ac 4ea04c01
+		6e97b4bb e541aee3 66b88916 9ab558d2
+		53e13b34 b0dc1d38 33d58470 3817a26b
+		44bae1fb 4886f324 4d0d8390 7eabc044
+[INFO]  snarkJS: Circuit Hash: 
+		53305403 0f713a0a 2069f7ac 4ea04c01
+		6e97b4bb e541aee3 66b88916 9ab558d2
+		53e13b34 b0dc1d38 33d58470 3817a26b
+		44bae1fb 4886f324 4d0d8390 7eabc044
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #3 Final Beacon: Stellar mainnet ledger 65136722:
+		d5971d72 e41b2dc1 dfde8e24 7c086916
+		db0dd2be c1085fc7 b1956195 f6b50f3c
+		da6bce5e 2cd037e0 d83a1c13 ed1b0c89
+		7cca9534 36c54353 b199cab2 78ef99d0
+[INFO]  snarkJS: Beacon generator: dc043e328d7d37504864cbd2b0bf0fe1b0a2795cc2934fabf94f59708c378938
+[INFO]  snarkJS: Beacon iterations Exp: 10
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #2 DRY RUN dummy #2:
+		fb143704 f9c65c29 51c81b6e 1b85380d
+		f69a70ee 6ecfe6f9 295d2f7c 8169ec5b
+		dddfe7ea baba14a5 edd5682f 26da3efb
+		9892aa41 e3a03a21 c87fba61 fd637b51
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: contribution #1 DRY RUN dummy #1:
+		0a280e54 bba8319e 0a24e69b 00a30ea1
+		75e9e7bb 1486eddd 2827c18a 1a55e548
+		1fb23da7 d7210d64 b76f880a 597644a3
+		2e0db77a d9d6d589 04af4052 436a4ca6
+[INFO]  snarkJS: -------------------------
+[INFO]  snarkJS: ZKey Ok!

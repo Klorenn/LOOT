@@ -1,0 +1,9 @@
+participant: DRY RUN dummy #2
+date_utc: 2026-10-25T23:05:41Z
+prev_zkey_sha256: 3ae947ecd87a1f0d9cdc850aa73c05ebb3a2a6965361704ea71f3f6bab25496a
+next_zkey_sha256: 191434b1cfd497c303b4ca41a50a93d0d4e13e09d909264d8c6a4d841e22760d
+contribution_hash:
+  fb143704 f9c65c29 51c81b6e 1b85380d
+  f69a70ee 6ecfe6f9 295d2f7c 8169ec5b
+  dddfe7ea baba14a5 edd5682f 26da3efb
+  9892aa41 e3a03a21 c87fba61 fd637b51

@@ -1,0 +1,13 @@
+network: mainnet
+ledger_seq: 65136722
+ledger_closed_at: 2026-10-25T23:03:13Z
+ledger_hash (beacon): dc043e328d7d37504864cbd2b0bf0fe1b0a2795cc2934fabf94f59708c378938
+horizon: https://horizon.stellar.org/ledgers/65136722
+iterations_exp: 10
+prev_zkey_sha256: 191434b1cfd497c303b4ca41a50a93d0d4e13e09d909264d8c6a4d841e22760d
+final_zkey_sha256: 23675f1736460ffd9ff8f23931c7a1b69f180bfefc301cedbc81d2c62cdcd649
+contribution_hash:
+  d5971d72 e41b2dc1 dfde8e24 7c086916
+  db0dd2be c1085fc7 b1956195 f6b50f3c
+  da6bce5e 2cd037e0 d83a1c13 ed1b0c89
+  7cca9534 36c54353 b199cab2 78ef99d0
