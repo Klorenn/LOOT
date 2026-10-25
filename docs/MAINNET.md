@@ -48,7 +48,7 @@ Empirical rent from the simulations: ~100 stroops per byte per day (passkey: 48.
 - Instances and index entries are ~1 KB each: ~0.3 XLM/month per live chest, and chest entries stop being bumped after close.
 - Cost is the rent actually consumed, so the weekly cadence (bump when < 60 d left, to 170 d) costs the same as any other schedule. Max TTL is 180 d, so a one-off yearly bump is impossible; the weekly job is the control.
 
-If a wasm entry expires it is archived and the factory cannot deploy chests (or claims fail): the script reports `MISSING` and exits non-zero; restore with `stellar contract restore` then re-run.
+If a wasm entry expires it is archived and the factory cannot deploy chests (or claims fail): the script reports `MISSING` and exits non-zero; restore it with a RestoreFootprint tx (`stellar contract restore` for contract data; wasm code entries need a footprint-level restore) then re-run.
 
 ## 4. Rollback
 - Nothing on-chain is deletable. Contracts have no upgrade entrypoint: a bad factory means deploy a new one and point the app at it (`NEXT_PUBLIC_FACTORY_ID`); old chests keep working and their creators can still `close`.
