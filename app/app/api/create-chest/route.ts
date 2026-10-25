@@ -6,8 +6,10 @@ import { creatorSigner } from "@/lib/factory-server";
 type Body = {
   question: string;
   fingerprintHex: string;
-  amountPerSlotXlm: number | string;
-  slots: number;
+  /** prize per place in claim order (podium), or amountPerSlotXlm + slots (equal) */
+  prizesXlm?: (number | string)[];
+  amountPerSlotXlm?: number | string;
+  slots?: number;
   durationDays: number;
   meta?: { template?: string; hint?: string };
 };
@@ -29,8 +31,9 @@ export async function POST(req: NextRequest) {
     const r = await createChestFromFingerprint({
       question: body.question,
       fingerprintHex: body.fingerprintHex,
-      amountPerSlotXlm: body.amountPerSlotXlm,
-      slots: body.slots,
+      ...(body.prizesXlm
+        ? { prizesXlm: body.prizesXlm }
+        : { amountPerSlotXlm: body.amountPerSlotXlm, slots: body.slots }),
       durationDays: body.durationDays,
       signer,
     });

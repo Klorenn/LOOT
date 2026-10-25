@@ -21,8 +21,14 @@ export async function GET(
         question: c.question,
         salt: saltFromQuestion(c.question).toString(),
         fingerprintHex: c.fingerprintHex,
-        prize: Number(c.amountPerSlotXlm),
-        prizeLabel: `${c.amountPerSlotXlm} XLM`,
+        prize: Number(c.prizesXlm[0]),
+        prizeLabel: c.prizesXlm.every((x) => x === c.prizesXlm[0])
+          ? `${c.prizesXlm[0]} XLM`
+          : `${c.prizesXlm.join(" / ")} XLM`,
+        prizes: c.prizesXlm,
+        nextPlace: c.nextPlace
+          ? { place: c.nextPlace.place, amountXlm: c.nextPlace.amountXlm }
+          : null,
         maxClaims: c.slots,
         claims: c.claims,
         slotsLeft: c.slotsLeft,

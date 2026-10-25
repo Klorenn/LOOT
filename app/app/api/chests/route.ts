@@ -15,7 +15,10 @@ async function factoryChests() {
     return all.filter((c) => c !== null).map((c) => ({
       address: c.address,
       question: c.question,
-      amountPerSlotXlm: c.amountPerSlotXlm,
+      prizesXlm: c.prizesXlm,
+      nextPlace: c.nextPlace
+        ? { place: c.nextPlace.place, amountXlm: c.nextPlace.amountXlm }
+        : null,
       slots: c.slots,
       claims: c.claims,
       slotsLeft: c.slotsLeft,

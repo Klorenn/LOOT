@@ -12,6 +12,7 @@ import { ExampleTag } from "@/components/app/example-tag";
 import { InlineAlert } from "@/components/app/inline-alert";
 import { DEMO_CHEST } from "@/lib/config";
 import { getChest } from "@/lib/chests-demo";
+import { isChestAddress } from "@/lib/factory-config";
 import {
   enrollClassic,
   enrollWithPasskey,
@@ -20,11 +21,20 @@ import {
   type Player,
 } from "@/lib/wallet";
 
+function ord(n: number): string {
+  const v = n % 100;
+  if (v >= 11 && v <= 13) return `${n}th`;
+  return `${n}${["th", "st", "nd", "rd"][n % 10 > 3 ? 0 : n % 10]}`;
+}
+
 export default function ChestSolvePage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const chestId = Number(id);
-  const catalog = getChest(chestId);
+  // factory chests are addressed by contract address; legacy registry chests by number
+  const isAddr = isChestAddress(id);
+  const chestId: number | string = isAddr ? id : Number(id);
+  const chestLabel = isAddr ? `${id.slice(0, 4)}…${id.slice(-4)}` : `#${chestId}`;
+  const catalog = isAddr ? undefined : getChest(Number(id));
 
   const [player, setPlayer] = useState<Player | null>(null);
   const [answer, setAnswer] = useState("");
@@ -36,6 +46,9 @@ export default function ChestSolvePage() {
     salt: string;
     prizeLabel: string;
     fingerprint?: string;
+    /** prize per place in claim order (podium), factory chests only */
+    prizes?: string[];
+    nextPlace?: { place: number; amountXlm: string } | null;
   } | null>(null);
 
   useEffect(() => {
@@ -43,7 +56,7 @@ export default function ChestSolvePage() {
   }, []);
 
   useEffect(() => {
-    if (!Number.isFinite(chestId)) return;
+    if (typeof chestId === "number" && !Number.isFinite(chestId)) return;
     if (catalog && !catalog.live) {
       setMeta({
         question: catalog.question,
@@ -65,6 +78,8 @@ export default function ChestSolvePage() {
           salt: m.salt,
           prizeLabel: m.prizeLabel || `${m.prize} CHEST`,
           fingerprint: m.fingerprintHex,
+          prizes: m.prizes,
+          nextPlace: m.nextPlace,
         });
         sessionStorage.setItem(`chestzk.salt.${chestId}`, m.salt);
       })
@@ -88,10 +103,10 @@ export default function ChestSolvePage() {
   const canProve = connected && answer.trim().length > 0;
 
   const titleWord = useMemo(() => {
-    const n = catalog?.name || `Chest #${chestId}`;
+    const n = catalog?.name || `Chest ${chestLabel}`;
     const parts = n.split(" ");
     return { head: parts.slice(0, -1).join(" "), last: parts.at(-1) || n };
-  }, [catalog, chestId]);
+  }, [catalog, chestId, chestLabel]);
 
   async function connectPasskey() {
     setBusy(true);
@@ -171,7 +186,8 @@ export default function ChestSolvePage() {
             <Link href="/explore" className="hover:text-[var(--text)]">
               Explore
             </Link>
-            {" / "}#{String(chestId).padStart(4, "0")}
+            {" / "}
+            {isAddr ? chestLabel : `#${String(chestId).padStart(4, "0")}`}
             {!catalog?.live && (
               <>
                 {" · "}
@@ -207,6 +223,28 @@ export default function ChestSolvePage() {
                     value: meta.prizeLabel,
                     valueClass: "text-[var(--gold)]",
                   },
+                  ...(meta.prizes && meta.prizes.length > 1
+                    ? [
+                        {
+                          label: "Prizes",
+                          value: meta.prizes
+                            .map((x, i) => `${ord(i + 1)} ${x}`)
+                            .join(" · "),
+                          valueClass: "text-[var(--gold)]",
+                        },
+                      ]
+                    : []),
+                  ...(meta.prizes
+                    ? [
+                        {
+                          label: "Next prize",
+                          value: meta.nextPlace
+                            ? `${ord(meta.nextPlace.place)} place · ${meta.nextPlace.amountXlm} XLM`
+                            : "Sold out",
+                          valueClass: "text-[var(--gold)]",
+                        },
+                      ]
+                    : []),
                   {
                     label: "Difficulty",
                     value: (
@@ -409,7 +447,7 @@ export default function ChestSolvePage() {
                   </button>
                   <p className="mt-3 font-mono text-[12px] text-[var(--dim)]">
                     {canProve
-                      ? `Proof binds: answer hash + ${player!.publicKey.slice(0, 4)}… + chest #${chestId} nullifier.`
+                      ? `Proof binds: answer hash + ${player!.publicKey.slice(0, 4)}… + chest ${chestLabel} nullifier.`
                       : "Connect and enter an answer to continue."}
                   </p>
                 </>

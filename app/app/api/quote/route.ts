@@ -6,9 +6,12 @@ import { creatorSigner } from "@/lib/factory-server";
 export async function GET(req: NextRequest) {
   try {
     const q = req.nextUrl.searchParams;
+    const list = q.get("prizes");
     const quote = await quoteCreate({
-      amountPerSlotXlm: q.get("amount") ?? "0",
-      slots: Number(q.get("slots")),
+      // podium: ?prizes=0.5,0.3,0.2 (claim order); equal: ?amount=2&slots=3
+      ...(list
+        ? { prizesXlm: list.split(",") }
+        : { amountPerSlotXlm: q.get("amount") ?? "0", slots: Number(q.get("slots")) }),
       durationDays: Number(q.get("days")),
       creator: creatorSigner()?.publicKey,
     });

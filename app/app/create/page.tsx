@@ -12,6 +12,19 @@ import { TEMPLATES, type ChestTemplate } from "@/lib/templates";
 import { fingerprintAnswer, normalizeAnswer, saltFromQuestion } from "loot";
 import type { CreateQuote } from "loot";
 
+function ord(n: number): string {
+  const v = n % 100;
+  if (v >= 11 && v <= 13) return `${n}th`;
+  return `${n}${["th", "st", "nd", "rd"][n % 10 > 3 ? 0 : n % 10]}`;
+}
+
+/** XLM string with at most 7 decimals, no trailing zeros. */
+function fmt(n: number): string {
+  return n.toFixed(7).replace(/\.?0+$/, "");
+}
+
+const TIER_RE = /^\d+(\.\d{1,7})?$/;
+
 const STEPS = [
   "Puzzle",
   "Answer hash",
@@ -29,6 +42,15 @@ export default function CreateChestPage() {
   const [hashHex, setHashHex] = useState<string | null>(null);
   const [hashOk, setHashOk] = useState(false);
   const [prize, setPrize] = useState(TEMPLATES[2].prize);
+  // Prize per place, in claim order (1st, 2nd, ...). One contract code path: equal prizes
+  // are just N equal rows.
+  const [tiers, setTiers] = useState<string[]>(() =>
+    Array(TEMPLATES[2].maxClaims).fill(String(TEMPLATES[2].prize)),
+  );
+  const tiersKey = tiers.join(",");
+  const tiersValid =
+    tiers.length >= 1 && tiers.length <= 50 && tiers.every((t) => TIER_RE.test(t) && Number(t) > 0);
+  const total = tiers.reduce((a, t) => a + (Number(t) || 0), 0);
   const [difficulty, setDifficulty] = useState(2);
   const [durationDays, setDurationDays] = useState(7);
   const [quote, setQuote] = useState<CreateQuote | null>(null);
@@ -51,7 +73,7 @@ export default function CreateChestPage() {
     setQuote(null);
     setQuoteErr(null);
     fetch(
-      `/api/quote?amount=${prize}&slots=${maxClaims}&days=${durationDays}`,
+      `/api/quote?prizes=${tiersKey}&days=${durationDays}`,
     )
       .then(async (r) => {
         const d = await r.json();
@@ -62,7 +84,7 @@ export default function CreateChestPage() {
     return () => {
       cancelled = true;
     };
-  }, [step, prize, maxClaims, durationDays]);
+  }, [step, tiersKey, durationDays]);
 
   async function hashAnswer() {
     if (!normalizeAnswer(answer)) {
@@ -86,6 +108,7 @@ export default function CreateChestPage() {
     setAnswer(t.answer);
     setPrize(t.prize);
     setMaxClaims(t.maxClaims);
+    setTiers(Array(t.maxClaims).fill(String(t.prize)));
     setHashHex(null);
     setHashOk(false);
     setResult(null);
@@ -95,7 +118,8 @@ export default function CreateChestPage() {
     const e: Record<string, string> = {};
     if (step === 0 && !question.trim()) e.question = "Puzzle text is required.";
     if (step === 1 && !hashOk) e.answer = "Enter an answer and blur to hash locally.";
-    if (step === 2 && prize < 1) e.prize = "Reward must be ≥ 1.";
+    if (step === 2 && !tiersValid)
+      e.prize = "1 to 50 places; every prize must be > 0 with at most 7 decimals.";
     if (step === 3 && !(durationDays >= 1 && durationDays <= 30))
       e.expires = "Duration must be 1 to 30 days.";
     setFieldErr(e);
@@ -136,8 +160,7 @@ export default function CreateChestPage() {
         body: JSON.stringify({
           question,
           fingerprintHex,
-          amountPerSlotXlm: prize,
-          slots: maxClaims,
+          prizesXlm: tiers,
           durationDays,
           meta: {
             template: tpl.id,
@@ -360,17 +383,82 @@ export default function CreateChestPage() {
               {step === 2 && (
                 <>
                   <Field
-                    label="Reward (XLM / units)"
-                    hint="Escrowed in the contract"
+                    label="Prize per place (XLM)"
+                    hint="Places are claim order: the first valid proof wins 1st. Escrowed in the contract; fees never touch it."
                     error={fieldErr.prize}
                   >
-                    <Input
-                      type="number"
-                      min={1}
-                      value={prize}
-                      onChange={(e) => setPrize(Number(e.target.value))}
-                      className="h-11 rounded-[10px] font-mono"
-                    />
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          className="btn-landing btn-landing-s"
+                          onClick={() => {
+                            const n = tiers.length || 1;
+                            setTiers(Array(n).fill(fmt(total / n)));
+                          }}
+                        >
+                          Equal
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-landing btn-landing-s"
+                          onClick={() =>
+                            setTiers([0.5, 0.3, 0.2].map((f) => fmt(total * f)))
+                          }
+                        >
+                          Podium 50-30-20%
+                        </button>
+                      </div>
+                      {tiers.map((t, i) => (
+                        <div key={i} className="flex items-center gap-2">
+                          <span className="w-12 font-mono text-[12px] text-[var(--dim)]">
+                            {ord(i + 1)}
+                          </span>
+                          <Input
+                            type="text"
+                            inputMode="decimal"
+                            value={t}
+                            aria-label={`${ord(i + 1)} place prize`}
+                            onChange={(e) =>
+                              setTiers((cur) =>
+                                cur.map((x, j) => (j === i ? e.target.value : x)),
+                              )
+                            }
+                            className="h-11 rounded-[10px] font-mono"
+                          />
+                          <button
+                            type="button"
+                            aria-label={`Remove ${ord(i + 1)} place`}
+                            disabled={tiers.length <= 1}
+                            className="btn-landing btn-landing-s disabled:opacity-40"
+                            onClick={() =>
+                              setTiers((cur) => cur.filter((_, j) => j !== i))
+                            }
+                          >
+                            ×
+                          </button>
+                        </div>
+                      ))}
+                      <div className="flex items-center justify-between">
+                        <button
+                          type="button"
+                          disabled={tiers.length >= 50}
+                          className="btn-landing btn-landing-s disabled:opacity-40"
+                          onClick={() =>
+                            setTiers((cur) => [...cur, cur[cur.length - 1] || "1"])
+                          }
+                        >
+                          + Add place
+                        </button>
+                        <span className="font-mono text-[12px] text-[var(--gold)]">
+                          Total {fmt(total)} XLM
+                        </span>
+                      </div>
+                      <p className="font-mono text-[11px] leading-[1.5] text-[var(--dim)]">
+                        Heads up: nothing stops one person who knows the answer from taking
+                        several places.
+                      </p>
+                    </div>
                   </Field>
                   <div>
                     <p className="mb-2 font-mono text-[12px] tracking-[0.06em] text-[var(--dim)] uppercase">
@@ -414,18 +502,6 @@ export default function CreateChestPage() {
                       className="h-11 rounded-[10px] font-mono"
                     />
                   </Field>
-                  <Field
-                    label="Max claims"
-                    hint="One nullifier per account; first valid proof wins."
-                  >
-                    <Input
-                      type="number"
-                      min={1}
-                      value={maxClaims}
-                      onChange={(e) => setMaxClaims(Number(e.target.value))}
-                      className="h-11 rounded-[10px] font-mono"
-                    />
-                  </Field>
                 </>
               )}
 
@@ -441,8 +517,10 @@ export default function CreateChestPage() {
                     {previewHash}
                   </p>
                   <p>
-                    <span className="text-[var(--dim)]">Reward · </span>
-                    <span className="text-[var(--gold)]">{prize}</span>
+                    <span className="text-[var(--dim)]">Prizes · </span>
+                    <span className="text-[var(--gold)]">
+                      {tiers.map((t, i) => `${ord(i + 1)} ${t}`).join(" · ")}
+                    </span>
                   </p>
                   <p>
                     <span className="text-[var(--dim)]">Difficulty · </span>
@@ -453,8 +531,8 @@ export default function CreateChestPage() {
                     {durationDays} days
                   </p>
                   <p>
-                    <span className="text-[var(--dim)]">Max claims · </span>
-                    {maxClaims}
+                    <span className="text-[var(--dim)]">Places · </span>
+                    {tiers.length}
                   </p>
                   <div className="mt-2 space-y-1 rounded-[10px] border border-[var(--line)] p-3">
                     <p className="text-[var(--dim)] uppercase">
@@ -462,7 +540,12 @@ export default function CreateChestPage() {
                     </p>
                     {quote ? (
                       <>
-                        <p>Prize ({maxClaims} x {prize}) · {quote.prizeXlm}</p>
+                        {quote.places.map((pl) => (
+                          <p key={pl.place}>
+                            {ord(pl.place)} place · {pl.amountXlm}
+                          </p>
+                        ))}
+                        <p>Prize total · {quote.prizeXlm}</p>
                         <p>Creation fee (non-refundable) · {quote.creationFeeXlm}</p>
                         <p>
                           Fee reserve ({quote.dailyFeeBps / 100}%/day x{" "}
@@ -547,9 +630,9 @@ export default function CreateChestPage() {
               <KV
                 rows={[
                   {
-                    label: "Reward",
+                    label: "Prize total",
                     value: (
-                      <span className="text-[var(--gold)]">{prize}</span>
+                      <span className="text-[var(--gold)]">{fmt(total)} XLM</span>
                     ),
                   },
                   { label: "Hash", value: previewHash },
