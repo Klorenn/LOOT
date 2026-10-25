@@ -1,7 +1,7 @@
 /**
  * Factory (one contract per chest) config. Source of truth: deployments/factory-testnet.json,
  * mirrored by @chestzk/sdk CONTRACTS. Kept apart from lib/config.ts on purpose.
- * treasury is a PLACEHOLDER testnet identity until Pau supplies the real address.
+ * treasury: real testnet treasury; mainnet will differ (per-network config).
  */
 import { CONTRACTS, FEES } from "@chestzk/sdk";
 

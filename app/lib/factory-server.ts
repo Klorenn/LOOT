@@ -7,8 +7,11 @@ export function creatorSigner(): Signer | null {
   return secret ? keypairSigner(secret) : null;
 }
 
-/** Fee payer for claims (recipient signs nothing). */
+/**
+ * Fee payer for public claims. Deliberately NO fallback to CREATOR_SECRET: the relayer
+ * is a separate low-balance key, so a drained relayer never touches the creator funds.
+ */
 export function relayerSigner(): Signer | null {
-  const secret = process.env.RELAYER_SECRET || process.env.CREATOR_SECRET;
+  const secret = process.env.RELAYER_SECRET;
   return secret ? keypairSigner(secret) : null;
 }

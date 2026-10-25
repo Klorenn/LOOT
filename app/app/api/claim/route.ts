@@ -6,6 +6,10 @@ import { NETWORK } from "@/lib/config";
 import { submitClaim } from "@chestzk/sdk";
 import { relayerSigner } from "@/lib/factory-server";
 import { isChestAddress } from "@/lib/factory-config";
+import { clientIp, makeRateLimiter } from "@/lib/rate-limit";
+
+// Claims cost the relayer real testnet fees: 1 per IP per 10s, 120 per hour overall.
+const limited = makeRateLimiter({ perIpWindowMs: 10_000, globalWindowMs: 3_600_000, globalMax: 120 });
 
 type Body = {
   /** factory chest (contract address); when set, chestId is ignored */
@@ -21,6 +25,8 @@ function hexToBuf(hex: string): Buffer {
 }
 
 export async function POST(req: NextRequest) {
+  const tooMany = limited(clientIp(req));
+  if (tooMany) return NextResponse.json({ error: tooMany }, { status: 429 });
   try {
     const secret = process.env.RELAYER_SECRET;
     if (!secret) {

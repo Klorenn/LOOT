@@ -166,6 +166,13 @@ export default function CreateChestPage() {
     }
   }
 
+  // The salt is public (derived from the question): the answer is the only secret.
+  const weakAnswer = useMemo(() => {
+    const n = normalizeAnswer(answer);
+    if (!n) return false;
+    const common = ["password", "secret", "stellar", "bitcoin", "ethereum", "hello", "chestzk"];
+    return n.length < 12 || /^\d+$/.test(n) || common.includes(n);
+  }, [answer]);
   const diffLabel = ["Easy", "Medium", "Hard", "Brutal"][difficulty - 1] || "Hard";
   const previewHash = useMemo(
     () => (hashHex ? `${hashHex.slice(0, 10)}…` : "—"),
@@ -340,6 +347,13 @@ export default function CreateChestPage() {
                           : ""
                     }`}
                   />
+                  {weakAnswer && (
+                    <span className="font-mono text-[12px] text-[var(--gold)]" role="note">
+                      Weak answer: the fingerprint is public, so a short, numeric or
+                      common answer can be brute-forced and the prize taken. Use a long,
+                      unguessable phrase.
+                    </span>
+                  )}
                 </Field>
               )}
 
