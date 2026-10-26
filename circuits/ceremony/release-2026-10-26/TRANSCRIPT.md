@@ -77,4 +77,4 @@ que nunca se imprimieron ni guardaron.
 
 Txs completas: https://stellar.expert/explorer/testnet/tx/<hash>.
 
-La zkey final y el wasm del circuito publicados están en `app/public/zk/chest_final.zkey` y `app/public/zk/chest.wasm` (las rutas `app/zk/…` de `SHA256SUMS` se refieren a ellas). El verificador está en `contracts/verifier/` (este directorio guarda la copia generada).
+La zkey final y el wasm del circuito están en `app/zk/` de este directorio; el crate del verificador, en `verifier/`. Todavía NO reemplazan `contracts/verifier` ni `app/public/zk` (se cablean por red aparte).
