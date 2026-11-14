@@ -5,7 +5,7 @@ import { PageHeader, Em } from "@/components/page-header";
 import { ExampleTag } from "@/components/example-tag";
 import { Terminal } from "@/components/terminal";
 import { ATTACK_CHEST } from "@/lib/config";
-import { loadPlayer, enrollPreferPasskey } from "@/lib/wallet";
+import { loadPlayer, enrollClassic } from "@/lib/wallet";
 import { recipientField } from "@/lib/recipient";
 import { proveChest } from "@/lib/zk";
 
@@ -58,10 +58,11 @@ export function AttackClient({
     setBotBorder("line");
 
     try {
+      // Always use a throwaway G… account — judges may not have passkeys / WebAuthn.
       let player = loadPlayer();
-      if (!player) {
-        push("creating demo account…", "sys");
-        player = await enrollPreferPasskey();
+      if (!player || player.kind === "passkey") {
+        push("creating throwaway demo wallet…", "sys");
+        player = await enrollClassic();
       }
       const short = `${player.publicKey.slice(0, 4)}…${player.publicKey.slice(-4)}`;
       setYouAddr(short);
@@ -163,7 +164,7 @@ export function AttackClient({
             <span className="lg:whitespace-nowrap">Copy the proof. <Em tone="red">Lose anyway.</Em></span>
           </>
         }
-        lead="A bot watches the mempool, copies your proof and resends it with a higher fee. The proof is bound to your address: if a bot copies it and changes the recipient, the contract rejects it. And each proof works only once."
+        lead="On a normal chest, bots copy your answer from the mempool and cash out first. Here the proof is sealed to your address — if they change the recipient, the contract rejects them. No passkey needed: the demo uses a throwaway wallet."
         right={
           <div className="flex flex-wrap gap-2">
             <button

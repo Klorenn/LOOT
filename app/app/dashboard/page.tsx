@@ -55,7 +55,35 @@ export default function DashboardPage() {
     };
   }, [address, reload]);
 
-  if (!address) return null;
+  if (!address) {
+    return (
+      <main>
+        <PageHeader
+          eyebrow={<span>Creator preview · Stellar testnet</span>}
+          title={
+            <>
+              Your <Em>chests</Em>
+            </>
+          }
+        />
+        <div className="mx-auto max-w-[720px] px-6 py-12">
+          <StateBlock
+            tone="gold"
+            label="Demo mode"
+            title="Log in to manage chests you created."
+            body="You can explore open chests and try the attack demo without an account. Creating or closing chests needs a passkey or wallet."
+            chest="closed"
+            actions={[
+              { href: "/explore", label: "Explore chests", primary: true },
+              { href: "/login?next=/dashboard", label: "Log in" },
+              { href: "/create", label: "Preview create flow" },
+            ]}
+          />
+        </div>
+      </main>
+    );
+  }
+
   const rows = data.s === "ok" ? data.v.rows : [];
 
   return (

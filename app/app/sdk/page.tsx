@@ -54,7 +54,6 @@ const tx = await client.create_chest({
   max_claims: 1,
   deadline: BigInt(Math.floor(Date.now() / 1000) + 7 * 86400),
 });
-// signer passed at send time (wiring unverified)
 const sent = await tx.signAndSend({ signTransaction });
 const chestId = sent.result.unwrap();`,
   },
@@ -410,12 +409,13 @@ export default function SdkPage() {
             ))}
           </div>
           <p className="mt-8 border-l-2 border-[var(--gold)] py-1 pl-4 text-[14px] leading-[1.6] text-[var(--muted)]">
-            Proof generation (witness + Groth16 prove) is not exported in{" "}
-            {VERSION}. Pass your wallet signer to{" "}
+            Proof generation (witness + Groth16 prove) still runs in the Loot
+            web app today — not in {VERSION}. Use{" "}
             <code className="font-mono text-[13px] text-[var(--text)]">
               signAndSend({"{ signTransaction }"})
             </code>{" "}
-            (wiring unverified). client.* methods come from @findloot/chest.
+            with your wallet signer for create/claim txs. Contract methods come
+            from @findloot/chest.
           </p>
         </div>
       </section>

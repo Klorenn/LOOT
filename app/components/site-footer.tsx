@@ -19,8 +19,8 @@ const COLUMNS = [
   [
     "Developers",
     [
-      ["/sdk", "Docs"],
-      ["#", "Circuits"],
+      ["/sdk", "SDK"],
+      ["https://github.com/Klorenn/LOOT/tree/main/circuits", "Circuits"],
       [
         `https://stellar.expert/explorer/testnet/contract/${CONTRACTS.chest}`,
         "Soroban contract",
@@ -32,18 +32,16 @@ const COLUMNS = [
     "Stellar",
     [
       ["https://stellar.expert/explorer/testnet", "Stellar Expert"],
-      ["https://freighter.app", "Freighter wallet"],
       ["https://developers.stellar.org/docs/build", "Soroban docs"],
       ["https://friendbot.stellar.org", "Testnet faucet"],
+      ["https://github.com/Klorenn/LOOT/tree/main/security", "Scan reports"],
     ],
   ],
   [
     "Community",
     [
-      ["#", "X / Twitter"],
-      ["#", "Discord"],
       ["https://meridian.stellar.org", "HackMeridian 2026"],
-      ["#", "Contact"],
+      ["https://github.com/Klorenn/LOOT/issues", "Contact"],
     ],
   ],
 ] as const;
@@ -105,15 +103,17 @@ export function SiteFooter() {
         <div className="mt-[72px] flex flex-col justify-between gap-3 border-t border-[var(--line)] py-[22px] text-[13px] text-[var(--dim)] sm:flex-row">
           <span>© 2026 Loot · Built on Stellar for HackMeridian 2026</span>
           <span className="flex gap-4">
-            <a href="#" className="hover:text-[var(--text)]">
-              Terms
-            </a>
-            <a href="#" className="hover:text-[var(--text)]">
-              Privacy
-            </a>
             <Link href="/#security" className="hover:text-[var(--text)]">
               Security
             </Link>
+            <a
+              href="https://github.com/Klorenn/LOOT/blob/main/README.md"
+              className="hover:text-[var(--text)]"
+              target="_blank"
+              rel="noreferrer"
+            >
+              README
+            </a>
           </span>
         </div>
 

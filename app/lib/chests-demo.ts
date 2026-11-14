@@ -21,7 +21,7 @@ export type ChestRow = {
 export const CHESTS: ChestRow[] = [
   {
     id: DEMO_CHEST.id,
-    name: "Who created SCP",
+    name: "Who created SCP?",
     type: "Riddle · Poseidon",
     difficulty: 3,
     status: "open",

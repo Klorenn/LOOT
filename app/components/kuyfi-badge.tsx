@@ -1,12 +1,4 @@
-import { getKuyfiSummary, type KuyfiCounts } from "@/lib/kuyfi";
-
-const SEVERITIES: { key: keyof KuyfiCounts; label: string; color: string }[] = [
-  { key: "critical", label: "Critical", color: "var(--red)" },
-  { key: "high", label: "High", color: "var(--red)" },
-  { key: "medium", label: "Medium", color: "var(--gold)" },
-  { key: "low", label: "Low", color: "var(--muted)" },
-  { key: "info", label: "Info", color: "var(--dim)" },
-];
+import { getKuyfiSummary } from "@/lib/kuyfi";
 
 const WRAP =
   "inline-flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[var(--radius)] border border-[var(--line)] bg-[var(--s1)] px-3 py-2 font-mono text-[12px] tracking-[0.04em]";
@@ -29,47 +21,63 @@ export async function KuyfiBadge({ contractId }: { contractId: string }) {
     return (
       <span className={WRAP} style={{ color: "var(--dim)" }}>
         <Dot color="var(--dim)" />
-        Kuyfi scan · Not scanned yet
+        Kuyfi scan · not run yet
       </span>
     );
   }
 
   const date = summary.scannedAt.slice(0, 10);
   const { counts } = summary;
-  const clean = counts !== null && SEVERITIES.every(({ key }) => counts[key] === 0);
-  const dotColor = counts === null ? "var(--dim)" : clean ? "var(--ok)" : counts.critical + counts.high > 0 ? "var(--red)" : "var(--gold)";
+  const clean =
+    counts !== null &&
+    counts.critical === 0 &&
+    counts.high === 0 &&
+    counts.medium === 0 &&
+    counts.low === 0;
+
+  if (clean) {
+    return (
+      <span
+        className={WRAP}
+        title="Kuyfi is an automated black-box scanner for Soroban contracts. Clean scan ≠ formal audit."
+      >
+        <Dot color="var(--ok)" />
+        <span className="text-[var(--text)]">Kuyfi scan: no findings ✓</span>
+        <time dateTime={summary.scannedAt} className="text-[var(--dim)]">
+          {date}
+        </time>
+        <a
+          href={summary.reportUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-[var(--proof)] underline-offset-4 hover:underline"
+        >
+          Report ↗
+        </a>
+      </span>
+    );
+  }
+
+  const parts: string[] = [];
+  if (counts) {
+    if (counts.critical) parts.push(`${counts.critical} critical`);
+    if (counts.high) parts.push(`${counts.high} high`);
+    if (counts.medium) parts.push(`${counts.medium} medium`);
+    if (counts.low) parts.push(`${counts.low} low`);
+  }
 
   return (
     <span
       className={WRAP}
-      title="Automated black-box scan with Kuyfi. Findings are signals for manual review, not an audit."
+      title="Kuyfi is an automated black-box scanner for Soroban contracts. Findings need manual review."
     >
-      <span className="inline-flex items-center gap-2 text-[var(--text)]">
-        <Dot color={dotColor} />
-        Kuyfi scan
+      <Dot color={counts && counts.critical + counts.high > 0 ? "var(--red)" : "var(--gold)"} />
+      <span className="text-[var(--text)]">
+        Kuyfi scan{parts.length ? `: ${parts.join(", ")}` : ""}
       </span>
       <time dateTime={summary.scannedAt} className="text-[var(--dim)]">
         {date}
       </time>
-
-      {counts ? (
-        <span className="inline-flex items-center gap-2">
-          {SEVERITIES.map(({ key, label, color }) => (
-            <span
-              key={key}
-              style={{ color: counts[key] > 0 ? color : "var(--dim)" }}
-              aria-label={`${counts[key]} ${label}`}
-            >
-              {counts[key]} {label.slice(0, 4).toLowerCase()}
-            </span>
-          ))}
-        </span>
-      ) : (
-        <span className="text-[var(--muted)]">
-          {summary.functions} functions mapped · fuzzing pending
-        </span>
-      )}
-
       <a
         href={summary.reportUrl}
         target="_blank"

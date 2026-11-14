@@ -67,7 +67,7 @@ export function AudienceSection({ docsUrl }: { docsUrl: string }) {
           data-reveal-h2
           className="mt-4 text-[clamp(36px,4.5vw,56px)] leading-[1.02] font-semibold tracking-[-0.04em]"
         >
-          Built for both sides of the riddle.
+          For players, creators and builders.
         </h2>
         <div className="mt-16 grid grid-cols-1 gap-5 md:grid-cols-3">
           {cards.map((c) => (

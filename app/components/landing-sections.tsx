@@ -10,7 +10,6 @@ import {
   Users,
   type LucideIcon,
 } from "lucide-react";
-import { ExampleTag } from "@/components/example-tag";
 import { LogoChest } from "@/components/logo-chest";
 import { chestPath } from "@/lib/chest-code";
 import { DEMO_CHEST, PRIZE } from "@/lib/config";
@@ -46,7 +45,7 @@ export function HeroStats({ stats }: { stats: Stats }) {
           <span>{stats.created}</span>
         </b>
         <div className="mt-0.5 text-[12px] text-[var(--dim)]">
-          chests created · last 7 days
+          on-chain creates · last 7 days
         </div>
       </div>
     </div>
@@ -101,7 +100,7 @@ export function HowSection() {
           data-reveal-h2
           className="mt-4 max-w-[16ch] text-[clamp(36px,4.5vw,56px)] leading-[1.02] font-semibold tracking-[-0.04em]"
         >
-          Gamified escrow.
+          Solve the riddle. Win the prize.
         </h2>
         <p
           data-fade
@@ -193,17 +192,36 @@ export function UseCasesSection() {
   );
 }
 
-const CHEST_NO = String(DEMO_CHEST.id).padStart(4, "0");
-
 export function AttackSection() {
+  const steps = [
+    {
+      n: "01",
+      title: "You answer",
+      body: "You solve the riddle. Your browser builds a proof tied to your address.",
+      c: "text-[var(--proof)]",
+    },
+    {
+      n: "02",
+      title: "The bot copies",
+      body: "A bot grabs what it sees and tries to claim the prize for itself.",
+      c: "text-[var(--red)]",
+    },
+    {
+      n: "03",
+      title: "The bot is rejected",
+      body: "The contract checks the address inside the proof. Only you get paid.",
+      c: "text-[var(--ok)]",
+    },
+  ] as const;
+
   return (
     <section
       id="attack"
       data-attack
       aria-labelledby="attack-h"
-      className="landing-panel-grid relative flex min-h-screen items-center border-b border-[var(--line)] py-24"
+      className="landing-panel-grid relative border-b border-[var(--line)] py-24"
     >
-      <div className="relative z-10 mx-auto grid w-full max-w-[1200px] grid-cols-1 items-center gap-12 px-6 lg:grid-cols-2">
+      <div className="relative z-10 mx-auto grid w-full max-w-[1200px] grid-cols-1 items-start gap-12 px-6 lg:grid-cols-2">
         <div>
           <p
             data-fade
@@ -213,7 +231,6 @@ export function AttackSection() {
           </p>
           <h2
             id="attack-h"
-            data-reveal-h2
             className="mt-4 text-[clamp(36px,4.5vw,56px)] leading-[1.02] font-semibold tracking-[-0.04em]"
           >
             Bots can&apos;t steal your prize.
@@ -222,7 +239,8 @@ export function AttackSection() {
             data-fade
             className="mt-5 text-[18px] leading-[1.55] text-[var(--muted)]"
           >
-            Even if a bot copies your answer, the prize still goes to you.
+            Without Loot, bots copy your answer from the network and cash out
+            first. Here the prize is sealed to you — a copy can&apos;t redirect it.
           </p>
           <Link
             href="/attack"
@@ -233,47 +251,26 @@ export function AttackSection() {
           </Link>
         </div>
 
-        <div
-          data-term
-          role="region"
-          aria-label="Attack replay log"
-          className="rounded-[14px] border border-[var(--line)] bg-[var(--s1)] px-7 py-6"
+        <ol
+          role="list"
+          aria-label="How the attack fails"
+          className="flex flex-col gap-4"
         >
-          <p className="mb-3">
-            <ExampleTag>illustrative replay</ExampleTag>
-          </p>
-          <pre className="overflow-x-auto font-mono text-[13px] leading-[2.1] text-[var(--muted)] md:text-[14px]">
-            <span data-term-line className="block">
-              $ watch mempool --chest {CHEST_NO}
-            </span>
-            <span data-term-line className="block">
-              00.00 <span className="text-[var(--proof)]">you</span> submit π
-              sealed to GA7Q…X4ZK
-            </span>
-            <span data-term-line className="block">
-              00.41 <span className="text-[var(--red)]">bot</span> copy π,
-              resend from GBOT…7Q1
-            </span>
-            <span data-term-line className="block">
-              00.80 chain verify(π, recipient=GBOT…7Q1)
-            </span>
-            <span data-term-line="rejected" className="block text-[var(--red)]">
-              REJECTED proof bound to GA7Q…X4ZK, not GBOT…7Q1
-            </span>
-            <span data-term-line className="block">
-              01.20 chain verify(π, recipient=GA7Q…X4ZK)
-            </span>
-            <span data-term-line className="block text-[var(--ok)]">
-              VERIFIED prize released{" "}
-              <span className="text-[var(--gold)]">
-                {PRIZE.perSlot} {PRIZE.code}
-              </span>
-            </span>
-            <span data-term-line className="block">
-              $ <span className="cursor-blink">▌</span>
-            </span>
-          </pre>
-        </div>
+          {steps.map((s) => (
+            <li
+              key={s.n}
+              data-attack-step
+              className="rounded-[14px] border border-[var(--line)] bg-[var(--s1)] px-6 py-5"
+            >
+              <p className={`font-mono text-[12px] tracking-[0.08em] uppercase ${s.c}`}>
+                {s.n} · {s.title}
+              </p>
+              <p className="mt-2 text-[15px] leading-[1.5] text-[var(--muted)]">
+                {s.body}
+              </p>
+            </li>
+          ))}
+        </ol>
       </div>
     </section>
   );
@@ -302,11 +299,11 @@ export function CtaSection() {
           data-fade
           className="mx-auto mt-5 max-w-[38rem] text-[18px] leading-[1.55] text-[var(--muted)]"
         >
-          Bring a wallet and a sharp mind. We bring the bots that will fail.
+          Open a chest, try the attack demo, or create your own — no seed phrase required.
         </p>
         <div data-fade className="mt-10 flex flex-wrap justify-center gap-3">
           <Link
-            href={`/login?next=${chestPath(DEMO_CHEST.id)}`}
+            href={chestPath(DEMO_CHEST.id)}
             className="btn-landing btn-landing-p"
           >
             Open a chest →
@@ -323,8 +320,7 @@ export function CtaSection() {
 const KUYFI_URL = "https://kuyfi.vercel.app/";
 const KUYFI_REPO = "https://github.com/alex0tico/kuyfi";
 const KUYFI_ACCENT = "#C98CC7";
-/** Placeholder until the public repo URL is provided. */
-const REPORTS_URL = "#";
+const REPORTS_URL = "https://github.com/Klorenn/LOOT/tree/main/security";
 
 const SECURITY_ITEMS: { k: string; h: string; hc: string; b: string }[] = [
   {

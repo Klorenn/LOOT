@@ -48,11 +48,22 @@ export function ExploreClient({ rows, error }: { rows: ChestRowData[]; error: bo
             Explore <Em>chests</Em>
           </>
         }
-        lead="Pick a puzzle, solve it in your browser, and claim the prize with a proof sealed to your address."
+        lead="Pick a puzzle, solve it in your browser, and claim the prize. Rewards are testnet XLM — not real money."
         right={<LogoChest className="w-[200px]" />}
       />
 
       <div className="mx-auto max-w-[1200px] px-6 py-12">
+        <p className="mb-6 rounded-[10px] border border-[var(--gold)]/40 bg-[var(--s1)] px-4 py-3 text-[14px] text-[var(--muted)]">
+          <span className="font-mono text-[12px] tracking-[0.06em] text-[var(--gold)] uppercase">
+            Stellar testnet
+          </span>
+          <span className="mt-1 block">
+            Prize amounts are test tokens. Codes like{" "}
+            <span className="font-mono text-[var(--text)]">q6o0rkse</span> are
+            shareable links for a chest; &quot;Solve&quot; opens an open chest,
+            &quot;View&quot; opens a finished one.
+          </span>
+        </p>
         {error ? (
           <StateBlock
             tone="gold"

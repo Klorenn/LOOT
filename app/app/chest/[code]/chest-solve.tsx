@@ -63,10 +63,10 @@ function classify(raw: string): Fail {
 }
 
 const STEPS = [
-  "Load circuit + zkey",
-  "Compute witness (answer, address)",
-  "Generate Groth16 proof",
-  "Submit to Soroban via relayer",
+  "Prepare proof tools",
+  "Bind answer to your address",
+  "Build zero-knowledge proof",
+  "Submit (relayer pays fees)",
 ];
 
 function expiresIn(deadline?: number) {
@@ -411,21 +411,23 @@ export function ChestSolve({
                     ...(meta.creator
                       ? [{ label: "Creator", value: <Mono>{meta.creator}</Mono> }]
                       : []),
-                    {
-                      label: "Answer hash",
-                      value: (
-                        <span>
-                          poseidon →{" "}
-                          <Mono>{meta.fingerprint || DEMO_CHEST.fingerprintHex}</Mono>
-                        </span>
-                      ),
-                    },
-                    {
-                      label: "Circuit",
-                      value: "chest_v1.circom · Groth16 · BN254",
-                    },
                   ]}
                 />
+                <details className="mt-6 rounded-[10px] border border-[var(--line)] bg-[var(--s1)] px-4 py-3">
+                  <summary className="cursor-pointer font-mono text-[12px] tracking-[0.06em] text-[var(--dim)] uppercase">
+                    Technical details
+                  </summary>
+                  <div className="mt-3 space-y-2 text-[13px] text-[var(--muted)]">
+                    <p>
+                      Answer fingerprint:{" "}
+                      <Mono className="text-[var(--text)]">
+                        {meta.fingerprint || DEMO_CHEST.fingerprintHex}
+                      </Mono>
+                    </p>
+                    <p>Proof system: Groth16 on BN254 (browser circuit).</p>
+                    <p>Network fees: paid by the Loot relayer on testnet.</p>
+                  </div>
+                </details>
               </div>
             )}
             <div className="mt-6">{badge}</div>
@@ -452,14 +454,23 @@ export function ChestSolve({
               ) : (
                 <>
                   <p className="text-[15px] leading-[1.5] text-[var(--muted)]">
-                    The prize goes to the address you connect.
+                    Connect only when you&apos;re ready to claim. Judges: use the
+                    demo wallet — no app install, no Face ID.
                   </p>
-                  <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void doConnect("demo")}
+                    className="btn-landing btn-landing-p mt-4 w-full disabled:opacity-40"
+                  >
+                    {busy ? "Creating demo wallet…" : "Use a throwaway demo wallet"}
+                  </button>
+                  <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <button
                       type="button"
                       disabled={busy}
                       onClick={() => void doConnect("passkey")}
-                      className="btn-landing btn-landing-p disabled:opacity-40"
+                      className="btn-landing btn-landing-s disabled:opacity-40"
                     >
                       Continue with passkey
                     </button>
@@ -472,16 +483,8 @@ export function ChestSolve({
                       Connect a wallet
                     </button>
                   </div>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void doConnect("demo")}
-                    className="mt-3 font-mono text-[12px] text-[var(--dim)] underline underline-offset-2 hover:text-[var(--text)]"
-                  >
-                    or use a throwaway demo wallet
-                  </button>
                   <p className="mt-3 font-mono text-[12px] text-[var(--dim)]">
-                    No gas needed: the relayer pays. You need 0 {PRIZE.code}.
+                    Testnet only · the relayer pays network fees · you need 0 {PRIZE.code}.
                   </p>
                 </>
               )}

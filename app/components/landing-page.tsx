@@ -110,7 +110,7 @@ export function LandingPage({ kuyfiBadge }: { kuyfiBadge?: React.ReactNode }) {
                 </Link>
               )}
               <Link
-                href={`/login?next=${chestPath(DEMO_CHEST.id)}`}
+                href="/explore"
                 className="btn-landing btn-landing-p btn-landing-sm"
               >
                 Launch app →
@@ -143,19 +143,20 @@ export function LandingPage({ kuyfiBadge }: { kuyfiBadge?: React.ReactNode }) {
                   data-reveal-h1
                   className="max-w-[14ch] text-[clamp(52px,7vw,92px)] leading-[0.98] font-semibold tracking-[-0.04em]"
                 >
-                  Solve the riddle.{" "}
-                  <span className="text-[var(--proof)]">Win the prize.</span>
+                  Gamified{" "}
+                  <span className="text-[var(--proof)]">escrow.</span>
                 </h1>
                 <p
                   data-hero-fade
                   className="mt-6 max-w-[36rem] text-[18px] leading-[1.55] text-[var(--muted)]"
                 >
-                  Anyone can lock XLM behind a riddle. Solve it and the prize is
-                  yours. Bots can&apos;t steal it.
+                  On a normal treasure hunt, bots copy your answer and cash out
+                  before you. Loot seals the prize to your address so a copied
+                  answer can&apos;t pay anyone else.
                 </p>
                 <div data-hero-fade className="mt-8 flex flex-wrap gap-3">
                   <Link
-                    href={`/login?next=${chestPath(DEMO_CHEST.id)}`}
+                    href={chestPath(DEMO_CHEST.id)}
                     className="btn-landing btn-landing-p"
                   >
                     Open a chest →
@@ -286,7 +287,7 @@ export function LandingPage({ kuyfiBadge }: { kuyfiBadge?: React.ReactNode }) {
                     <span>{stats.created}</span>
                   </b>
                   <div className="mt-2 text-[15px] text-[var(--muted)]">
-                    chests created (last 7 days)
+                    on-chain creates · last 7 days
                   </div>
                 </div>
               </div>

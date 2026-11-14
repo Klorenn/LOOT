@@ -66,8 +66,8 @@ export const DEMO_CHEST = {
   // y #2 (token CHEST, ver bloque comentado más abajo).
   id: 6,
   question:
-    "What is the surname of the creator of the Stellar Consensus Protocol (SCP)?",
-  hint: "French surname; accents don't matter.",
+    "Who created the Stellar Consensus Protocol (SCP)?",
+  hint: "Surname of the person who designed SCP. Accents don't matter.",
   /** Valor con el que se creó el cofre; la UI de premio lee el real de la cadena. */
   prize: PRIZE.perSlot,
   prizeLabel: `${PRIZE.perSlot} ${PRIZE.code}`,
@@ -86,10 +86,10 @@ export const DEMO_CHEST = {
  * Cofres que se muestran en /explore. Todo lo demás (#1 legacy, #2 CHEST, #5 retirado,
  * #7 de la demo de ataque, #8 de QA) existe on-chain pero no se lista.
  */
-export const LISTED_CHEST_IDS: readonly number[] = [DEMO_CHEST.id];
+export const LISTED_CHEST_IDS: readonly number[] = [DEMO_CHEST.id, 12];
 
-/** Cofres de prueba públicos (#9, #10, #11) que no se listan en /explore; sus páginas siguen funcionando. */
-export const HIDDEN_CHEST_IDS: readonly number[] = [9, 10, 11];
+/** Cofres de prueba / ruido que no se listan en /explore; sus páginas siguen funcionando. */
+export const HIDDEN_CHEST_IDS: readonly number[] = [1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 14, 15];
 
 /**
  * Cofre dedicado al modo ataque (#7: 100 cupos × 0.1 XLM). La respuesta es PÚBLICA a propósito:

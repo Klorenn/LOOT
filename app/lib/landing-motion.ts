@@ -42,6 +42,10 @@ function splitWords(el: Element) {
   return inners;
 }
 
+/**
+ * Motion is additive only. Never leave sections at opacity 0 waiting for scroll —
+ * judges who scroll fast or screenshot mid-page must see content.
+ */
 export function initLandingMotion(root: HTMLElement) {
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (reduced) return () => {};
@@ -81,7 +85,6 @@ export function initLandingMotion(root: HTMLElement) {
       "svg[data-hero-chest], .hero svg.chest",
     );
     if (hero && chestSvg) {
-      // Open early: ~first 120px of scroll, ease-out so the lid moves right away.
       ScrollTrigger.create({
         trigger: hero,
         start: "top top",
@@ -89,11 +92,10 @@ export function initLandingMotion(root: HTMLElement) {
         scrub: true,
         onUpdate: (self) => {
           const t = self.progress;
-          const eased = 1 - (1 - t) * (1 - t); // power2.out
+          const eased = 1 - (1 - t) * (1 - t);
           setChest(chestSvg, 30 * eased);
         },
       });
-      // Parallax still tracks the full hero exit.
       gsap
         .timeline({
           scrollTrigger: {
@@ -111,60 +113,27 @@ export function initLandingMotion(root: HTMLElement) {
         );
     }
 
-    root.querySelectorAll("[data-reveal-h2]").forEach((h) => {
-      gsap.from(splitWords(h), {
-        yPercent: 110,
-        duration: 0.9,
-        ease: "power4.out",
-        stagger: 0.04,
-        scrollTrigger: { trigger: h, start: "top 85%" },
-      });
-    });
-
+    // Soft lift only — content stays visible if the trigger never fires.
     gsap.utils
       .toArray<HTMLElement>(root.querySelectorAll("[data-fade]"))
       .forEach((e) => {
         gsap.from(e, {
-          opacity: 0,
-          y: 24,
-          duration: 0.8,
-          ease: "power3.out",
-          scrollTrigger: { trigger: e, start: "top 90%" },
+          y: 12,
+          duration: 0.5,
+          ease: "power2.out",
+          scrollTrigger: { trigger: e, start: "top 92%", once: true },
         });
       });
 
     const attack = root.querySelector("[data-attack]");
-    const termLines = root.querySelectorAll("[data-term-line]");
-    if (attack && termLines.length) {
-      gsap.set(termLines, { opacity: 0 });
-      const at = gsap.timeline({
-        scrollTrigger: {
-          trigger: attack,
-          start: "top top",
-          end: "+=1200",
-          pin: true,
-          scrub: 0.4,
-        },
-      });
-      termLines.forEach((line, i) => {
-        at.to(line, { opacity: 1, duration: 0.5 }, i * 0.5);
-        if (line.getAttribute("data-term-line") === "rejected") {
-          at.to(
-            line,
-            { x: -6, duration: 0.08, yoyo: true, repeat: 3 },
-            i * 0.5,
-          );
-          at.to(
-            root.querySelectorAll("[data-term]"),
-            {
-              borderColor: "#FF5C61",
-              duration: 0.15,
-              yoyo: true,
-              repeat: 1,
-            },
-            i * 0.5,
-          );
-        }
+    const steps = root.querySelectorAll("[data-attack-step]");
+    if (attack && steps.length) {
+      gsap.from(steps, {
+        y: 16,
+        duration: 0.55,
+        stagger: 0.12,
+        ease: "power2.out",
+        scrollTrigger: { trigger: attack, start: "top 80%", once: true },
       });
     }
 
@@ -177,7 +146,7 @@ export function initLandingMotion(root: HTMLElement) {
         v: target,
         duration: 1.6,
         ease: "power2.out",
-        scrollTrigger: { trigger: e, start: "top 90%" },
+        scrollTrigger: { trigger: e, start: "top 90%", once: true },
         onUpdate: () => {
           e.textContent =
             prefix + Math.round(o.v).toLocaleString("en-US") + suffix;
