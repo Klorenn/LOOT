@@ -55,7 +55,7 @@ export declare function prepareClaimAuth(server: Server, o: TxOpts): Promise<{
 }>;
 /**
  * Sign the claim auth entry. `signer` is a Keypair (demo key) or a callback that signs the preimage
- * (a SEP-43 wallet's `signAuthEntry(preimage.toXDR("base64"))`, returning the signature bytes).
+ * (a SEP-43 wallet's `signAuthEntry(preimage.toXdr("base64"))`, returning the signature bytes).
  */
 export declare function signClaimAuthEntry(authEntryXdr: string, signer: Keypair | SigningCallback, validUntilLedger: number, networkPassphrase: string): Promise<string>;
 /**

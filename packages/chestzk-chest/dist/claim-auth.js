@@ -63,19 +63,19 @@ export async function prepareClaimAuth(server, o) {
         throw new Error(`expected exactly one auth entry for the recipient, got ${entries.length}`);
     }
     return {
-        authEntry: mine[0].toXDR("base64"),
+        authEntry: mine[0].toXdr("base64"),
         latestLedger: sim.latestLedger,
         validUntilLedger: sim.latestLedger + AUTH_VALID_LEDGERS,
     };
 }
 /**
  * Sign the claim auth entry. `signer` is a Keypair (demo key) or a callback that signs the preimage
- * (a SEP-43 wallet's `signAuthEntry(preimage.toXDR("base64"))`, returning the signature bytes).
+ * (a SEP-43 wallet's `signAuthEntry(preimage.toXdr("base64"))`, returning the signature bytes).
  */
 export async function signClaimAuthEntry(authEntryXdr, signer, validUntilLedger, networkPassphrase) {
-    const entry = xdr.SorobanAuthorizationEntry.fromXDR(authEntryXdr, "base64");
+    const entry = xdr.SorobanAuthorizationEntry.fromXdr(authEntryXdr, "base64");
     const signed = await authorizeEntry(entry, signer, validUntilLedger, networkPassphrase);
-    return signed.toXDR("base64");
+    return signed.toXdr("base64");
 }
 /**
  * Relayer-side check of a (signed) entry: it must be an address credential for `recipient` that
@@ -85,7 +85,7 @@ export async function signClaimAuthEntry(authEntryXdr, signer, validUntilLedger,
 export function checkClaimAuthEntry(authEntryXdr, o) {
     let entry;
     try {
-        entry = xdr.SorobanAuthorizationEntry.fromXDR(authEntryXdr, "base64");
+        entry = xdr.SorobanAuthorizationEntry.fromXdr(authEntryXdr, "base64");
     }
     catch {
         throw new Error("auth entry is not valid XDR");
@@ -102,18 +102,18 @@ export function checkClaimAuthEntry(authEntryXdr, o) {
         throw new Error("auth entry signature expired");
     }
     const inv = info.invocation;
-    if (inv.subInvocations().length !== 0)
+    if (inv.subInvocations.length !== 0)
         throw new Error("auth entry must not authorize sub-invocations");
-    const fn = inv.function();
-    if (fn.switch().name !== "sorobanAuthorizedFunctionTypeContractFn")
+    const fn = inv.function;
+    if (fn.type !== "sorobanAuthorizedFunctionTypeContractFn")
         throw new Error("auth entry is not a contract call");
-    const call = fn.contractFn();
-    if (Address.fromScAddress(call.contractAddress()).toString() !== o.contractId)
+    const call = fn.contractFn;
+    if (Address.fromScAddress(call.contractAddress).toString() !== o.contractId)
         throw new Error("auth entry targets another contract");
-    if (call.functionName().toString() !== "claim")
+    if (call.functionName.toString() !== "claim")
         throw new Error("auth entry is not for claim");
-    const want = claimArgsToScVals(o.args).map((v) => v.toXDR("base64"));
-    const got = call.args().map((v) => v.toXDR("base64"));
+    const want = claimArgsToScVals(o.args).map((v) => v.toXdr("base64"));
+    const got = call.args.map((v) => v.toXdr("base64"));
     if (want.length !== got.length || want.some((w, i) => w !== got[i]))
         throw new Error("auth entry arguments differ from the claim");
     return entry;
@@ -133,7 +133,7 @@ export async function buildClaimTxWithAuth(server, o) {
     const tx = assembleTransaction(raw, sim).build();
     // assembleTransaction keeps the op's existing (signed) auth; make sure nothing replaced it.
     const op = tx.operations[0];
-    if ((op.auth ?? []).length !== 1 || op.auth[0].toXDR("base64") !== o.auth.toXDR("base64")) {
+    if ((op.auth ?? []).length !== 1 || op.auth[0].toXdr("base64") !== o.auth.toXdr("base64")) {
         throw new Error("assembled claim lost the signed auth entry");
     }
     return { tx, resourceFee: BigInt(sim.minResourceFee) };
@@ -144,7 +144,7 @@ export async function sendAndWait(server, tx, timeoutMs = 60_000) {
     if (sent.status === "TRY_AGAIN_LATER")
         throw new Error("TRY_AGAIN_LATER");
     if (sent.status === "ERROR") {
-        throw new Error(`send failed: ${sent.errorResult?.result().switch().name ?? "ERROR"}`);
+        throw new Error(`send failed: ${sent.errorResult?.result.type ?? "ERROR"}`);
     }
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
