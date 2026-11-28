@@ -27,10 +27,23 @@ function need(ref: string): string {
   return ref;
 }
 
-export const buildApiUrl = (origin: string, ref: string) => `${origin}/api/chests/${need(ref)}`;
-export const buildChestUrl = (origin: string, ref: string) => `${origin}/chest/${need(ref)}`;
+export type Network = "mainnet" | "testnet";
 
-export function buildClaimUrl(origin: string, ref: string, p: { hostOrigin: string; nonce: string }): string {
+/** Returns a valid network, undefined when unset, and throws on anything else. */
+export function normalizeNetwork(raw?: string): Network | undefined {
+  if (raw === undefined) return undefined;
+  if (raw === "mainnet" || raw === "testnet") return raw;
+  throw new Error(`Invalid network: ${String(raw)}`);
+}
+
+export const buildApiUrl = (origin: string, ref: string, network?: Network) =>
+  `${origin}/api/chests/${need(ref)}${network ? `?net=${network}` : ""}`;
+/** Fallback link: carries ?net= so the user's own click opens the right network (the app's share-link feature). */
+export const buildChestUrl = (origin: string, ref: string, network?: Network) =>
+  `${origin}/chest/${need(ref)}${network ? `?net=${network}` : ""}`;
+
+export function buildClaimUrl(origin: string, ref: string, p: { hostOrigin: string; nonce: string; network?: Network }): string {
   const q = new URLSearchParams({ hostOrigin: p.hostOrigin, nonce: p.nonce });
+  if (p.network) q.set("network", p.network);
   return `${origin}/widget/claim/${need(ref)}?${q.toString()}`;
 }

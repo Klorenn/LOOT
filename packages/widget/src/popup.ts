@@ -1,5 +1,5 @@
 import { acceptMessage, createNonce, type ClaimResult } from "./protocol";
-import { buildChestUrl, buildClaimUrl, isValidChestRef, normalizeOrigin } from "./url";
+import { buildChestUrl, buildClaimUrl, isValidChestRef, normalizeNetwork, normalizeOrigin, type Network } from "./url";
 
 export const POPUP_FEATURES = "popup=yes,width=440,height=720,resizable=yes,scrollbars=yes";
 
@@ -7,6 +7,8 @@ export interface OpenClaimOptions {
   chest: string;
   /** Loot origin. Defaults to https://www.findloot.xyz. */
   origin?: string;
+  /** Network the chest lives on. The popup refuses to claim if its own network differs. */
+  network?: Network;
   onResult: (result: ClaimResult) => void;
 }
 
@@ -26,9 +28,10 @@ export interface ClaimHandle {
 export function openClaim(opts: OpenClaimOptions): ClaimHandle {
   if (!isValidChestRef(opts.chest)) throw new Error(`Invalid chest ref: ${String(opts.chest)}`);
   const origin = normalizeOrigin(opts.origin);
-  const fallbackUrl = buildChestUrl(origin, opts.chest);
+  const network = normalizeNetwork(opts.network);
+  const fallbackUrl = buildChestUrl(origin, opts.chest, network);
   const nonce = createNonce();
-  const url = buildClaimUrl(origin, opts.chest, { hostOrigin: window.location.origin, nonce });
+  const url = buildClaimUrl(origin, opts.chest, { hostOrigin: window.location.origin, nonce, network });
   // No "noopener": the popup needs window.opener to post the result back.
   const popup = window.open(url, "loot-claim", POPUP_FEATURES);
   if (!popup) return { popup: null, blocked: true, fallbackUrl, close() {} };

@@ -42,21 +42,43 @@ describe("deriveStatus", () => {
 describe("auto-mount parsing", () => {
   it("finds script[data-chest] and [data-loot-chest]", () => {
     document.body.innerHTML = `
-      <script src="https://www.findloot.xyz/widget/v1.js" data-chest="7" data-theme="light"></script>
-      <div data-loot-chest="9" data-origin="http://localhost:3000"></div>
+      <script id="ld" src="https://www.findloot.xyz/widget/v1.js" data-chest="7" data-theme="light" data-network="mainnet"></script>
+      <div data-loot-chest="9"></div>
       <div data-loot-chest="../evil"></div>`;
-    const t = findTargets(document);
+    const loader = document.getElementById("ld") as HTMLScriptElement;
+    const t = findTargets(document, loader);
     expect(t).toHaveLength(2);
     const s = t.find((x) => x.cfg.chest === "7")!;
     expect(s.cfg.theme).toBe("light");
     expect(s.cfg.origin).toBe("https://www.findloot.xyz");
+    expect(s.cfg.network).toBe("mainnet");
     const d = t.find((x) => x.cfg.chest === "9")!;
-    expect(d.cfg.origin).toBe("http://localhost:3000");
+    expect(d.cfg.origin).toBe("https://www.findloot.xyz");
+    expect(d.cfg.network).toBe("mainnet");
   });
-  it("ignores an invalid theme and an unusable origin", () => {
-    document.body.innerHTML = `<div data-loot-chest="1" data-theme="neon" data-origin="javascript:alert(1)"></div>`;
+  it("honours data-origin and data-network only on the script element", () => {
+    document.body.innerHTML = `
+      <script id="ld" src="https://www.findloot.xyz/widget/v1.js"></script>
+      <div data-loot-chest="9" data-origin="https://evil.example" data-network="mainnet"></div>`;
+    const loader = document.getElementById("ld") as HTMLScriptElement;
+    const [t] = findTargets(document, loader);
+    expect(t.cfg.origin).toBe("https://www.findloot.xyz");
+    expect(t.cfg.network).toBeUndefined();
+  });
+  it("a placeholder with no loader script ignores data-origin and uses the default", () => {
+    document.body.innerHTML = `<div data-loot-chest="9" data-origin="https://evil.example"></div>`;
+    const [t] = findTargets(document, null);
+    expect(t.cfg.origin).toBeUndefined();
+  });
+  it("lets a script tag override its origin with data-origin", () => {
+    document.body.innerHTML = `<script src="https://www.findloot.xyz/widget/v1.js" data-chest="1" data-origin="http://localhost:3000"></script>`;
+    expect(findTargets(document)[0].cfg.origin).toBe("http://localhost:3000");
+  });
+  it("ignores an invalid theme, network and unusable origin", () => {
+    document.body.innerHTML = `<script data-chest="1" data-theme="neon" data-network="devnet" data-origin="javascript:alert(1)"></script>`;
     const [t] = findTargets(document);
     expect(t.cfg.theme).toBeUndefined();
+    expect(t.cfg.network).toBeUndefined();
     expect(t.cfg.origin).toBeUndefined();
   });
   it("mounts once per element", async () => {
@@ -67,6 +89,30 @@ describe("auto-mount parsing", () => {
     await flush();
     expect(f).toHaveBeenCalledTimes(1);
     expect(document.querySelector("[data-loot-chest]")!.shadowRoot).not.toBeNull();
+  });
+});
+
+describe("network option", () => {
+  it("card fetches with ?net= and the popup url carries network", async () => {
+    const f = mockFetch(CHEST);
+    const open = vi.fn(() => null);
+    vi.stubGlobal("open", open);
+    const el = document.createElement("div");
+    document.body.append(el);
+    mount(el, { chest: "9", network: "mainnet" });
+    await flush();
+    expect((f.mock.calls[0] as unknown as [string])[0]).toBe("https://www.findloot.xyz/api/chests/9?net=mainnet");
+    (el.shadowRoot!.querySelector("button") as HTMLButtonElement).click();
+    const u = new URL((open.mock.calls[0] as unknown as [string])[0]);
+    expect(u.searchParams.get("network")).toBe("mainnet");
+  });
+  it("rejects an invalid network without fetching", async () => {
+    const f = mockFetch(CHEST);
+    const el = document.createElement("div");
+    mount(el, { chest: "9", network: "devnet" as never });
+    await flush();
+    expect(f).not.toHaveBeenCalled();
+    expect(el.shadowRoot!.textContent).toMatch(/invalid network/i);
   });
 });
 

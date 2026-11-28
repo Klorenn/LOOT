@@ -2,7 +2,7 @@ import { openClaim, type ClaimHandle } from "./popup";
 import type { ClaimResult } from "./protocol";
 import { deadlineLabel, deriveStatus, type ChestStatus } from "./status";
 import { CSS } from "./styles";
-import { buildApiUrl, buildChestUrl, isValidChestRef, normalizeOrigin } from "./url";
+import { buildApiUrl, buildChestUrl, isValidChestRef, normalizeNetwork, normalizeOrigin, type Network } from "./url";
 
 export type Theme = "dark" | "light";
 
@@ -12,6 +12,8 @@ export interface MountOptions {
   /** Loot origin. Defaults to https://www.findloot.xyz. */
   origin?: string;
   theme?: Theme;
+  /** "mainnet" | "testnet". Set it: the same id is a different chest on each network. */
+  network?: Network;
   onResult?: (result: ClaimResult) => void;
 }
 
@@ -115,6 +117,13 @@ export function mount(el: Element, opts: MountOptions): Mounted {
     show("Invalid Loot origin.");
     return { destroy() {} };
   }
+  let network: Network | undefined;
+  try {
+    network = normalizeNetwork(opts.network);
+  } catch {
+    show("Invalid network.");
+    return { destroy() {} };
+  }
   show("Loading chest…");
 
   const render = (c: ChestData) => {
@@ -140,6 +149,7 @@ export function mount(el: Element, opts: MountOptions): Mounted {
       handle = openClaim({
         chest: opts.chest,
         origin,
+        network,
         onResult: (r) => {
           btn.removeAttribute("disabled");
           if (r.status === "claimed") {
@@ -164,7 +174,7 @@ export function mount(el: Element, opts: MountOptions): Mounted {
     card.replaceChildren(top, h("p", { class: "q" }, c.question), meta, btn);
   };
 
-  fetch(buildApiUrl(origin, opts.chest), { credentials: "omit", headers: { accept: "application/json" } })
+  fetch(buildApiUrl(origin, opts.chest, network), { credentials: "omit", headers: { accept: "application/json" } })
     .then(async (r) => {
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const c = parseChest(await r.json());
@@ -174,7 +184,7 @@ export function mount(el: Element, opts: MountOptions): Mounted {
     .catch(() => {
       if (destroyed) return;
       show("Couldn't load this chest. ");
-      const a = h("a", { href: buildChestUrl(origin, opts.chest), target: "_blank", rel: "noopener noreferrer" }, "Open it on Loot");
+      const a = h("a", { href: buildChestUrl(origin, opts.chest, network), target: "_blank", rel: "noopener noreferrer" }, "Open it on Loot");
       card.querySelector(".note")!.appendChild(a);
     });
 

@@ -8,5 +8,7 @@ declare global {
 }
 
 window.Loot = api;
-if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => autoMount());
-else autoMount();
+// Captured now: currentScript is only set while the bundle executes.
+const loader = document.currentScript;
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => autoMount(document, loader));
+else autoMount(document, loader);

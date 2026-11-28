@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildApiUrl, buildChestUrl, buildClaimUrl, isValidChestRef, normalizeOrigin } from "../src/url";
+import { normalizeNetwork, buildApiUrl, buildChestUrl, buildClaimUrl, isValidChestRef, normalizeOrigin } from "../src/url";
 
 describe("normalizeOrigin", () => {
   it("defaults to the Loot origin", () => {
@@ -40,5 +40,22 @@ describe("url builders", () => {
   });
   it("throws on an invalid ref", () => {
     expect(() => buildApiUrl(o, "../x")).toThrow();
+  });
+});
+
+describe("network", () => {
+  const o = "https://www.findloot.xyz";
+  it("validates", () => {
+    expect(normalizeNetwork(undefined)).toBeUndefined();
+    expect(normalizeNetwork("mainnet")).toBe("mainnet");
+    expect(normalizeNetwork("testnet")).toBe("testnet");
+    expect(() => normalizeNetwork("devnet")).toThrow();
+  });
+  it("adds it to the api and claim urls only when set", () => {
+    expect(buildApiUrl(o, "42", "testnet")).toBe(`${o}/api/chests/42?net=testnet`);
+    expect(buildApiUrl(o, "42")).toBe(`${o}/api/chests/42`);
+    const u = new URL(buildClaimUrl(o, "42", { hostOrigin: "https://h.example", nonce: "n", network: "mainnet" }));
+    expect(u.searchParams.get("network")).toBe("mainnet");
+    expect(new URL(buildClaimUrl(o, "42", { hostOrigin: "https://h.example", nonce: "n" })).searchParams.has("network")).toBe(false);
   });
 });
