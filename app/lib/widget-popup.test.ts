@@ -36,8 +36,12 @@ describe("resolveWidgetRef", () => {
     expect(resolveWidgetRef("42")).toBe(42);
     expect(resolveWidgetRef(encodeChestId(42))).toBe(42);
   });
+  it("accepts registry v2 refs (>= 1e9, 10+ digits) as numbers, not as Sqids codes", () => {
+    expect(resolveWidgetRef("1000000140")).toBe(1000000140);
+    expect(resolveWidgetRef(encodeChestId(1000000140))).toBe(1000000140);
+  });
   it("rejects garbage", () => {
-    for (const bad of ["", "-1", "1.5", "abc", "../x", "99999999999999"]) expect(resolveWidgetRef(bad)).toBeNull();
+    for (const bad of ["", "-1", "1.5", "abc", "../x", "9999999999999999"]) expect(resolveWidgetRef(bad)).toBeNull();
   });
 });
 

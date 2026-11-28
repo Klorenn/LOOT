@@ -31,7 +31,11 @@ export function parseNonce(raw: unknown): string | null {
 
 /** `/widget/claim/<ref>`: numeric chest id or Sqids code. */
 export function resolveWidgetRef(ref: string): number | null {
-  if (/^\d{1,9}$/.test(ref)) return Number(ref);
+  // All-digit strings are numeric refs (registry v2 refs are >= 1e9, so 10+ digits), never Sqids codes.
+  if (/^\d+$/.test(ref)) {
+    const n = Number(ref);
+    return Number.isSafeInteger(n) ? n : null;
+  }
   // decodeChestId can throw on all-digit strings that decode to an unsafe integer.
   try {
     return decodeChestId(ref);

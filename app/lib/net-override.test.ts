@@ -6,6 +6,7 @@ describe("apiNetOverride", () => {
   it("honours ?net= only on GET /api/chests/<id or code>", () => {
     expect(apiNetOverride("GET", "/api/chests/6", "mainnet")).toBe("mainnet");
     expect(apiNetOverride("GET", "/api/chests/tzgqv5iy", "testnet")).toBe("testnet");
+    expect(apiNetOverride("GET", "/api/chests/1000000140", "testnet")).toBe("testnet");
   });
   it("ignores other routes, methods and junk", () => {
     expect(apiNetOverride("POST", "/api/chests/6", "mainnet")).toBeNull();
