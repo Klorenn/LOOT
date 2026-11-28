@@ -8,6 +8,7 @@ import {
 import { cfg } from "@/lib/cfg";
 import { getChestMeta } from "@/lib/chest-store";
 import { readChest, type OnChainChest } from "@/lib/chain";
+import { resolveWidgetRef } from "@/lib/widget-popup";
 
 /** Premio y cupos leídos del contrato (`get_chest`), no de la config. */
 async function onChain(id: number) {
@@ -44,8 +45,9 @@ export async function GET(
   ctx: { params: Promise<{ id: string }> },
 ) {
   const { id } = await ctx.params;
-  const n = Number(id);
-  if (!Number.isInteger(n) || n < 0) {
+  // numeric id, or the Sqids code used in /chest/<code> URLs
+  const n = resolveWidgetRef(id);
+  if (n === null) {
     return NextResponse.json({ error: "not found" }, { status: 404 });
   }
 

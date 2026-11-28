@@ -109,11 +109,14 @@ export function ChestSolve({
   chestId,
   badge,
   onClaimed,
+  lockSalt,
 }: {
   chestId: number;
   badge?: React.ReactNode;
   /** Widget popup: called instead of navigating to the claimed page. */
   onClaimed?: (r: { hash?: string }) => void;
+  /** Widget popup: read #s= once and ignore later hashchange events. */
+  lockSalt?: boolean;
 }) {
   const { IS_MAINNET, PASSKEY_ENABLED } = useNet();
   const router = useRouter();
@@ -136,9 +139,10 @@ export function ChestSolve({
       setFragSalt(m ? m[1] : null);
     };
     read();
+    if (lockSalt) return;
     window.addEventListener("hashchange", read);
     return () => window.removeEventListener("hashchange", read);
-  }, []);
+  }, [lockSalt]);
 
   useEffect(() => {
     if (!Number.isFinite(chestId)) return;

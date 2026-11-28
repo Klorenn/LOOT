@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { resolveWidgetRef, parseHostOrigin, parseNonce } from "@/lib/widget-popup";
+import { parseNet } from "@/lib/network";
 import { WidgetClaim } from "./widget-claim";
 
 export const metadata: Metadata = {
@@ -28,6 +29,7 @@ export default async function WidgetClaimPage({
       hostOrigin={parseHostOrigin(q.hostOrigin, dev)}
       nonce={parseNonce(q.nonce)}
       dev={dev}
+      requestedNet={parseNet(typeof q.network === "string" ? q.network : null)}
     />
   );
 }

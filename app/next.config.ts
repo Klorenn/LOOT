@@ -13,7 +13,7 @@ const nextConfig: NextConfig = {
       {
         // Public chest data (question, prize, deadline, claims). Read-only GET, so a wildcard origin is safe:
         // the embeddable widget (packages/widget) fetches it from third-party pages.
-        source: "/api/chests/:id(\\d+)",
+        source: "/api/chests/:id(\\d+|[a-z0-9]{8,32})",
         headers: [
           { key: "Access-Control-Allow-Origin", value: "*" },
           { key: "Access-Control-Allow-Methods", value: "GET, OPTIONS" },

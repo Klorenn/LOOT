@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChestSolve } from "@/app/chest/[code]/chest-solve";
-import { buildResult, postResult, type WidgetStatus } from "@/lib/widget-popup";
+import { useNet } from "@/components/network-provider";
+import type { Net } from "@/lib/network";
+import { buildResult, networkMismatch, postResult, type WidgetStatus } from "@/lib/widget-popup";
 
 const CLOSE_AFTER_MS = 2000;
 
@@ -12,13 +14,18 @@ export function WidgetClaim({
   hostOrigin,
   nonce,
   dev,
+  requestedNet,
 }: {
   chestRef: string;
   chestId: number | null;
   hostOrigin: string | null;
   nonce: string | null;
   dev: boolean;
+  /** Network the embedding widget asked for; the popup never switches the user's network by itself. */
+  requestedNet: Net | null;
 }) {
+  const { net, NETWORK_LABEL } = useNet();
+  const mismatch = networkMismatch(requestedNet, net);
   // Messaging only when we were opened by a window AND the host origin and nonce validated.
   const [messaging, setMessaging] = useState<boolean | null>(null);
   const [done, setDone] = useState<WidgetStatus | null>(null);
@@ -42,7 +49,8 @@ export function WidgetClaim({
   // A ref that does not resolve is reported to the host instead of leaving the popup hanging.
   useEffect(() => {
     if (messaging && chestId === null) send("error", { error: "Unknown chest" });
-  }, [messaging, chestId, send]);
+    else if (messaging && mismatch) send("error", { error: `Network mismatch: chest is on ${requestedNet}, popup is on ${net}` });
+  }, [messaging, chestId, mismatch, requestedNet, net, send]);
 
   if (messaging === null) return <main className="min-h-[50vh]" aria-busy="true" />;
 
@@ -50,6 +58,19 @@ export function WidgetClaim({
     return (
       <main className="mx-auto max-w-[480px] px-6 py-16 text-center">
         <p className="text-[var(--dim)]">This chest does not exist.</p>
+        {messaging && <p className="mt-3 text-sm text-[var(--dim)]">You can close this window.</p>}
+      </main>
+    );
+  }
+
+  if (mismatch) {
+    return (
+      <main className="mx-auto max-w-[480px] px-6 py-16 text-center" role="alert">
+        <p className="text-lg font-semibold">Wrong network</p>
+        <p className="mt-3 text-sm text-[var(--dim)]">
+          This chest is on {requestedNet === "mainnet" ? "Mainnet" : "Testnet"}, but Loot is set to {NETWORK_LABEL} in this
+          browser. Nothing was claimed. Switch the network on findloot.xyz, then try again.
+        </p>
         {messaging && <p className="mt-3 text-sm text-[var(--dim)]">You can close this window.</p>}
       </main>
     );
@@ -82,6 +103,7 @@ export function WidgetClaim({
       )}
       <ChestSolve
         chestId={chestId}
+        lockSalt
         onClaimed={messaging ? ({ hash }) => send("claimed", { txHash: hash }) : undefined}
       />
     </>

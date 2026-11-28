@@ -84,3 +84,8 @@ export function postResult(
   opener.postMessage(msg, target);
   return true;
 }
+
+/** The popup refuses to claim when the widget asked for a network other than the one it is running on. */
+export function networkMismatch(requested: "mainnet" | "testnet" | null, effective: "mainnet" | "testnet"): boolean {
+  return requested !== null && requested !== effective;
+}
