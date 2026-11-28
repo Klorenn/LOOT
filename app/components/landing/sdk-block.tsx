@@ -1,17 +1,12 @@
 import Link from "next/link";
 import { CodeBlock } from "@/components/sdk/code-block";
-import { CopyIcon } from "@/components/sdk/copy-icon";
 
-const INSTALL = "npm i @findloot/sdk";
+const CODE = `import { claimChest } from "@findloot/sdk"; // 0.2.0, testnet
 
-const CODE = `$ npm i @findloot/sdk
-
-import { createChestClient, fingerprintAnswer } from "@findloot/sdk";
-
-const { fingerprintHex } = await fingerprintAnswer("alexandria", 7n);
-const client = createChestClient({ publicKey });
-const tx = await client.create_chest({ creator, fingerprint, … });
-const id = (await tx.signAndSend({ signTransaction })).result.unwrap();`;
+const { hash } = await claimChest({
+  network: "testnet", chestId: 120n, answer, salt, kdf,
+  wasm: "./chest.wasm", zkey: "./chest_final.zkey", recipientKeypair,
+});`;
 
 /** Landing teaser for /sdk, rendered right before the CTA. */
 export function SdkBlock() {
@@ -31,8 +26,8 @@ export function SdkBlock() {
             your own app.
           </h2>
           <p className="mt-5 text-[17px] leading-[27px] text-[var(--muted)]">
-            Create chests and pay out prizes from your own app with a few lines
-            of TypeScript.
+            Embed a claim card with one script tag, or create and claim chests
+            from TypeScript.
           </p>
           <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-4">
             <Link
@@ -41,9 +36,8 @@ export function SdkBlock() {
             >
               Read the SDK docs →
             </Link>
-            <span className="inline-flex h-10 items-center gap-1 rounded-[10px] border border-[var(--line)] bg-[var(--bg)] pr-1 pl-3 font-mono text-[13px]">
-              {INSTALL}
-              <CopyIcon value={INSTALL} label="Copy install command" />
+            <span className="inline-flex h-10 items-center rounded-[10px] border border-[var(--line)] bg-[var(--bg)] px-3 font-mono text-[13px]">
+              sdk 0.2.0 · widget 0.1.0
             </span>
           </div>
         </div>
@@ -54,7 +48,7 @@ export function SdkBlock() {
             numbers={false}
             size="sm"
             bg="#0C0B10"
-            copy={CODE.replace(/^\$ /, "")}
+            copy={CODE}
           />
         </div>
       </div>
