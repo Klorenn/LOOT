@@ -34,7 +34,7 @@ Out of scope: phase 1. We keep the public Hermez `powersOfTau28_hez_final_12.pta
    before the window opens and frozen when the window opens. Late joiners go to the end only if time allows.
 4. Each participant signs (GitHub-verified commit or a signed message from their handle) a short statement after
    contributing: their contribution hash, the snarkjs version, and that they deleted their entropy.
-5. A participant who goes silent for 24 hours is skipped; the next one continues from the last published zkey.
+5. A participant who goes silent for their turn (8 hours in the Nov 29 – Dec 1 2026 run) is skipped; the next one continues from the last published zkey.
 
 ## Procedure
 
@@ -45,6 +45,8 @@ Out of scope: phase 1. We keep the public Hermez `powersOfTau28_hez_final_12.pta
    - Primary: **drand mainnet (League of Entropy, default chain)** round `R`, where `R` is the first round whose time
      is at least 24 hours after the scheduled close of the contribution window. The round number and its expected
      UTC time are stated explicitly.
+     (Exception for the Nov 29 – Dec 1 2026 run, decided on 2026-11-28 to fit the program deadline: `R` is 12 hours
+     after the close, the Stellar ledger stays at about 24 hours.)
    - Cross-check: the **Stellar mainnet ledger** with sequence `L`, chosen as the first ledger expected to close at
      least 24 hours after the window closes (sequence stated explicitly, using the ~5 s ledger time).
    - The beacon value is `sha256(drand_randomness(R) || stellar_ledger_hash(L))`, hex. Mixing two independent

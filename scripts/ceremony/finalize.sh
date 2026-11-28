@@ -3,8 +3,8 @@
 #
 #   bash scripts/ceremony/finalize.sh
 #
-# Run after the window closes (2026-11-29 00:00 UTC) AND after drand round R and Stellar ledger L exist
-# (~2026-11-30 12:00 UTC). Anyone can rerun it to reproduce chest_final.zkey byte for byte.
+# Run after the window closes (2026-12-01 12:00 UTC) AND after drand round R and Stellar ledger L exist
+# (~2026-12-02 12:05 UTC). Anyone can rerun it to reproduce chest_final.zkey byte for byte.
 #   beacon = sha256( bytes(drand randomness of round R) || bytes(hash of Stellar mainnet ledger L) ), hex
 # The ledger hash must be identical on two independent Horizon servers.
 # Output in circuits/ceremony/multiparty-2026-12/: chest_final.zkey, verification_key.json, BEACON.md,

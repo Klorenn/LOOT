@@ -2,24 +2,28 @@ Loot verifies Groth16 proofs on Stellar. Today its proving key comes from a sing
 
 **We are looking for contributors.** It takes about 5 minutes on any laptop. We especially want people outside the Loot team: other Stellar/Soroban builders, auditors and community members. Contributors receive no keys or control over anything; you only add randomness.
 
+## Schedule change (2026-11-28)
+
+The window moved from Nov 22 – Nov 29 to **Nov 29 00:00 – Dec 1 12:00 UTC**, turns went from 24 h to **8 h**, and the beacon was **replaced** (drand round 6685526 and Stellar ledger 65750791 are void; the new values are below). The beacon was replaced before anyone contributed: the only file that exists is `chest_0000.zkey`, so nothing was or could have been chosen with knowledge of a contribution. If fewer than 3 outside contributors have valid contributions by the close, v2 stays on testnet and mainnet keeps the v1 closed beta.
+
 ## How to join
 
 Comment on this issue with:
 - your public handle (GitHub or X),
 - a way to reach you during the window (Discord, Telegram or email).
 
-Registration for the first list closes **2026-11-20**. The ordered list is published here on **2026-11-21** and frozen when the window opens. Late joiners go at the end if time allows. The coordinator (Pau Koh, Loot) contributes **last**, right before the window closes, and is verified like everyone else.
+Registration stays open until the window opens (**2026-11-29 00:00 UTC**), or until the queue reaches you. The ordered list is published here when the window opens. Later sign-ups go before the coordinator if time allows. The coordinator (Pau Koh, Loot) contributes **last**, right before the window closes, and is verified like everyone else.
 
 ## Dates (UTC)
 
 | When | What |
 |---|---|
-| 2026-11-20 | Registration closes |
-| 2026-11-21 | Ordered list published here |
-| 2026-11-22 00:00 | Window opens; `chest_0000.zkey` and its sha256 published here |
-| 2026-11-22 → 11-29 00:00 | Contributions in list order, 24 h per turn (silent turns are skipped); the coordinator goes last |
-| 2026-11-29 00:00 | Window closes. No contributions accepted after this |
-| 2026-11-30 → 12-01 | Beacon applied; final zkey, verifying key and transcript published |
+| until 2026-11-29 00:00 | Registration open |
+| 2026-11-29 00:00 | Window opens; `chest_0000.zkey` and its sha256 published here, ordered list published |
+| 2026-11-29 → 12-01 12:00 | Contributions in list order, 8 h per turn (silent turns are skipped); the coordinator goes last |
+| 2026-12-01 12:00 | Window closes. No contributions accepted after this |
+| 2026-12-02 | Beacon applied after drand round `R` (00:00) and Stellar ledger `L` (about 12:05) exist; final zkey, verifying key and transcript published |
+| 2026-12-03 → 12-04 | Verifier and registry v2 deployed to mainnet |
 
 ## What you do on your turn
 
@@ -78,12 +82,12 @@ That's it. The next person continues from your zkey.
 ## Beacon (announced before any contribution)
 
 The last step uses a random beacon that nobody can choose or predict:
-- **drand** mainnet, default chain (`8990e7a9aaed2ffed73dbd7092123d6f289930540d7651336225dc172e51b2ce`), **round `R = 6685526`** (scheduled for 2026-11-30 00:00:00 UTC).
-- **Stellar mainnet ledger `L = 65750791`** (expected around 2026-11-30 12:00 UTC at ~5 s per ledger; even at 4.8 s it closes after the window).
+- **drand** mainnet, default chain (`8990e7a9aaed2ffed73dbd7092123d6f289930540d7651336225dc172e51b2ce`), **round `R = 6691286`** (scheduled for 2026-12-02 00:00:00 UTC).
+- **Stellar mainnet ledger `L = 65785400`** (expected around 2026-12-02 12:05 UTC at ~5.0 s per ledger; even at 4.8 s it closes after the window).
 - Beacon value: `sha256(drand_randomness(R) || stellar_ledger_hash(L))`, hex.
 - Applied with `snarkjs zkey beacon chest_N.zkey chest_final.zkey <beacon_hex> 10`.
 
-Anyone can recompute the beacon (`https://api.drand.sh/public/6685526` and the ledger hash from two Horizon servers) and rerun the command to get a byte-identical `chest_final.zkey`.
+Anyone can recompute the beacon (`https://api.drand.sh/public/6691286` and the ledger hash from two Horizon servers) and rerun the command to get a byte-identical `chest_final.zkey`.
 
 ## Verification (anyone)
 

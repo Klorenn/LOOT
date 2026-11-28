@@ -1,6 +1,6 @@
 # Loot trusted setup ceremony — open call (drafts)
 
-Drafts to publish by **2026-11-17**. The issue is live (#4, https://github.com/Klorenn/LOOT/issues/4, opened by Klorenn); X and Discord posts are not posted yet. Dates moved earlier on 2026-11-16: window Nov 22–28.
+Drafts to publish by **2026-11-17**. The issue is live (#4, https://github.com/Klorenn/LOOT/issues/4, opened by Klorenn); X and Discord posts are not posted yet. Dates moved on 2026-11-16 and again on 2026-11-28: window Nov 29 00:00 – Dec 1 12:00 UTC, 8 h turns, new beacon (round 6691286, ledger 65785400). The beacon values and dates below are the current ones; the frozen-input note is historical.
 
 Frozen inputs computed on 2026-11-14 and beacon recomputed on 2026-11-17 (ledger 65518771) from the repo (`main` at `dbe6282`), drand's public API and Stellar Horizon.
 
@@ -8,7 +8,7 @@ Frozen inputs computed on 2026-11-14 and beacon recomputed on 2026-11-17 (ledger
 
 ## 1. GitHub issue (title + body)
 
-**Title:** Open call: multi-party trusted setup ceremony for Loot (Nov 22–28, 2026)
+**Title:** Open call: multi-party trusted setup ceremony for Loot (Nov 29 – Dec 1, 2026)
 
 **Body:**
 
@@ -21,15 +21,15 @@ Comment on this issue with:
 - your public handle (GitHub or X),
 - a way to reach you during the window.
 
-Registration for the first list closes **2026-11-20**. The ordered list is published here on **2026-11-21** and frozen when the window opens. Late joiners go at the end if time allows. The coordinator (Pau Koh, Loot) contributes **last**, right before the window closes, and then the announced beacon is applied. The coordinator's contribution is verified like everyone else's, and the key stays safe as long as any one participant destroys their randomness.
+Registration stays open until the window opens (**2026-11-29 00:00 UTC**), or until the queue reaches you. The ordered list is published here when the window opens. Later sign-ups go before the coordinator if time allows. The coordinator (Pau Koh, Loot) contributes **last**, right before the window closes, and then the announced beacon is applied. The coordinator's contribution is verified like everyone else's, and the key stays safe as long as any one participant destroys their randomness.
 
 ### Dates (UTC)
 | When | What |
 |---|---|
-| 2026-11-22 00:00 | Window opens; `chest_0000.zkey` and its sha256 published here |
-| 2026-11-22 → 11-29 00:00 | Contributions, in list order (24 h per turn; silent turns are skipped); the coordinator contributes last |
-| 2026-11-29 00:00 | Window closes. No contributions accepted after this |
-| 2026-11-30 → 12-01 | Beacon applied once drand round `R` and Stellar ledger `L` exist; final zkey, verifying key and transcript published |
+| 2026-11-29 00:00 | Window opens; `chest_0000.zkey` and its sha256 published here |
+| 2026-11-29 → 12-01 12:00 | Contributions, in list order (8 h per turn; silent turns are skipped); the coordinator contributes last |
+| 2026-12-01 12:00 | Window closes. No contributions accepted after this |
+| 2026-12-02 | Beacon applied once drand round `R` and Stellar ledger `L` exist; final zkey, verifying key and transcript published |
 
 ### What you run
 Requirements: Node.js and `snarkjs@0.7.6`.
@@ -54,12 +54,12 @@ Type random text when asked. That entropy never leaves your machine. Then:
 
 ### Beacon (announced now, before any contribution)
 The last step uses a random beacon that nobody can choose or predict:
-- **drand** mainnet, default chain (`8990e7a9aaed2ffed73dbd7092123d6f289930540d7651336225dc172e51b2ce`), **round `R = 6685526`** (scheduled for 2026-11-30 00:00:00 UTC).
-- **Stellar mainnet ledger `L = 65750791`** (expected around 2026-11-30 12:00 UTC at ~5 s per ledger; even at 4.8 s it closes after the window).
+- **drand** mainnet, default chain (`8990e7a9aaed2ffed73dbd7092123d6f289930540d7651336225dc172e51b2ce`), **round `R = 6691286`** (scheduled for 2026-12-02 00:00:00 UTC).
+- **Stellar mainnet ledger `L = 65785400`** (expected around 2026-12-02 12:05 UTC at ~5.0 s per ledger; even at 4.8 s it closes after the window).
 - Beacon value: `sha256(drand_randomness(R) || stellar_ledger_hash(L))`, hex.
 - Applied with `snarkjs zkey beacon chest_N.zkey chest_final.zkey <beacon_hex> 10`.
 
-Anyone can recompute the beacon (`https://api.drand.sh/public/6685526` and the ledger hash from two Horizon servers) and rerun the command to get a byte-identical `chest_final.zkey`.
+Anyone can recompute the beacon (`https://api.drand.sh/public/6691286` and the ledger hash from two Horizon servers) and rerun the command to get a byte-identical `chest_final.zkey`.
 
 ### Verification (anyone)
 Full steps in [`docs/CEREMONY-PLAN.md`](../CEREMONY-PLAN.md): check the ptau hash, regenerate `chest_0000.zkey`, run `snarkjs zkey verify` on every intermediate, recompute the beacon, and compare the final verifying key fingerprint with the one in the new verifier contract.
@@ -74,13 +74,13 @@ Full steps in [`docs/CEREMONY-PLAN.md`](../CEREMONY-PLAN.md): check the ptau has
 >
 > Our ZK prize chests on Stellar need a proving key nobody can forge. With a multi-party ceremony, it's safe as long as ONE participant is honest.
 >
-> ~5 min on any laptop. Nov 22–28.
+> ~5 min on any laptop. Nov 29 – Dec 1.
 > Sign up 👇
 > ⟨link to issue⟩
 
 ## 3. Discord (Stellar dev + Stellar Chile)
 
-> **Open call: Loot trusted setup ceremony (Nov 22–28)**
+> **Open call: Loot trusted setup ceremony (Nov 29 – Dec 1)**
 > We're running a multi-party Groth16 phase-2 ceremony before opening Loot's ZK prize chests on mainnet. It takes ~5 minutes on any laptop (Node + snarkjs 0.7.6), and the key stays safe as long as at least one contributor destroys their randomness.
 > We especially want contributors outside our team. Sign up on the issue by Nov 20: ⟨link⟩
 > Inputs, beacon (drand round + Stellar ledger) and verification steps are all published there.

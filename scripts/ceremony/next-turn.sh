@@ -6,7 +6,7 @@
 # Downloads the contribution (zip or zkey), checks it is chest_<N>.zkey, that its sha256 matches what the
 # contributor posted, runs `snarkjs zkey verify` (must list N contributions and end with "ZKey Ok!"),
 # stores it in circuits/ceremony/multiparty-2026-12/, appends SHA256SUMS and TRANSCRIPT.md, and prints
-# the EN/ES turn message for contributor N+1 with a 24 h deadline.
+# the EN/ES turn message for contributor N+1 with an 8 h deadline.
 # Use N=0 to only print the first turn message (chest_0000.zkey is already in the repo):
 #   bash scripts/ceremony/next-turn.sh 0 "" "" "<name>" "<handle>"
 source "$(dirname "$0")/common.sh"
@@ -54,11 +54,11 @@ else
   PREV_SHA=$(sha "$CER/chest_0000.zkey")
 fi
 
-DEADLINE=$(date -u -v+24H '+%Y-%m-%d %H:%M UTC' 2>/dev/null || date -u -d '+24 hours' '+%Y-%m-%d %H:%M UTC')
+DEADLINE=$(date -u -v+8H '+%Y-%m-%d %H:%M UTC' 2>/dev/null || date -u -d '+8 hours' '+%Y-%m-%d %H:%M UTC')
 cat <<EOF
 
 ──────── message for contributor $((N + 1)) ${NEXT_HANDLE:+($NEXT_HANDLE)} ────────
-Hi $NEXT_NAME! Your turn in the Loot ceremony starts now and you have 24 h (until $DEADLINE).
+Hi $NEXT_NAME! Your turn in the Loot ceremony starts now and you have 8 h (until $DEADLINE).
 
 - Previous zkey: $PREV_URL
 - File name: $FILE → you produce $NEXT_FILE
@@ -69,7 +69,7 @@ Easiest: paste the prompt below (already filled in) into Claude Code, Codex or O
 When done, post the zip, sha256, contribution hash and the declaration line on the issue from your own account, and reply here so I can pass the turn on. Thanks!
 
 ──────── español ────────
-¡Hola $NEXT_NAME! Arranca tu turno en la ceremonia de Loot y tenés 24 h (hasta el $DEADLINE).
+¡Hola $NEXT_NAME! Arranca tu turno en la ceremonia de Loot y tenés 8 h (hasta el $DEADLINE).
 
 - zkey anterior: $PREV_URL
 - Nombre del archivo: $FILE → vos generás $NEXT_FILE
