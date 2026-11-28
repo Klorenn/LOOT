@@ -53,12 +53,16 @@ Steps:
    and list my name as the last contribution.
 7. Run: shasum -a 256 <ME>   and   zip <ME without .zkey>.zip <ME>
 8. Delete the downloaded ptau and r1cs (keep the zip and <ME>).
-9. Do NOT post anything yourself. Give me, ready to paste into
-   https://github.com/Klorenn/LOOT/issues/4 :
-   - the path of the zip to attach,
-   - the sha256 of <ME>,
-   - the contribution hash,
-   - this line: "I generated this contribution myself and deleted the random input."
+9. Do NOT post anything yourself. Tell me the path of the zip (I attach it by dragging it into the
+   comment in the browser; the gh CLI cannot attach files) and give me this comment, ready to paste into
+   https://github.com/Klorenn/LOOT/issues/4 . Write the number WITHOUT "#" (GitHub would link it to a PR):
+     Contribution <number of ME, e.g. 4> by <MY_HANDLE> (from <PREV>)
+     - File: <ME without .zkey>.zip (attached)
+     - sha256 of <ME>: <sha256>
+     - Contribution hash:
+     <the hex block>
+
+     I generated this contribution myself and deleted the random input.
 ```
 
 ---

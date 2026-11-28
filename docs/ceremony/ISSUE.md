@@ -60,6 +60,18 @@ When asked, type a long random text (mash the keyboard). It never leaves your ma
 - the contribution hash snarkjs printed,
 - one line: "I generated this contribution myself and deleted the random input."
 
+Attach the zip from the browser (drag it into the comment box): the `gh` CLI cannot attach files. Use this format, and write the number without `#` so GitHub doesn't turn it into a link to a pull request:
+
+```
+Contribution 3 by @your-handle (from chest_0002.zkey)
+- File: chest_0003.zip (attached)
+- sha256 of chest_0003.zkey: <sha256>
+- Contribution hash:
+<hex block printed by snarkjs>
+
+I generated this contribution myself and deleted the random input.
+```
+
 If you registered with X, also post the sha256 and contribution hash there and link it.
 
 **7. Clean up:** delete the random text you typed and any files you don't need.
