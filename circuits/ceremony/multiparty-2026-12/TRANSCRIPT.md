@@ -1,0 +1,6 @@
+# Multi-party ceremony transcript (Nov 2026)
+
+| # | File | sha256 | Accepted (UTC) | Source |
+|---|---|---|---|---|
+| 0 | chest_0000.zkey | 309d64b82771a1daece987a72c0fa9234b307d1324da09d892a4293d56c34388 | 2026-11-14 | groth16 setup (deterministic) |
+| 1 | chest_0001.zkey | 70eb2686fed11025cc8a15808eef33e2fb357b5e6cdf42eff2a524a14e5bac6d | 2026-11-28T15:31Z | https://github.com/Klorenn/LOOT/issues/4#issuecomment-7241513129 (zip sent to the coordinator; sha256 matches the posted value) |
