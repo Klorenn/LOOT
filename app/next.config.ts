@@ -8,6 +8,36 @@ const repoRoot = path.join(__dirname, "..");
 const nextConfig: NextConfig = {
   // Cache Components choca con useParams en rutas de chest; lo apagamos para el MVP.
   cacheComponents: false,
+  async headers() {
+    return [
+      {
+        // Public chest data (question, prize, deadline, claims). Read-only GET, so a wildcard origin is safe:
+        // the embeddable widget (packages/widget) fetches it from third-party pages.
+        source: "/api/chests/:id(\\d+|[a-z0-9]{8,32})",
+        headers: [
+          { key: "Access-Control-Allow-Origin", value: "*" },
+          { key: "Access-Control-Allow-Methods", value: "GET, OPTIONS" },
+        ],
+      },
+      {
+        // The popup must stay opener-reachable: do NOT set Cross-Origin-Opener-Policy: same-origin here.
+        // It must never be framed (clickjacking): the proof, passkey and relayer only run top-level.
+        source: "/widget/claim/:ref",
+        headers: [
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Referrer-Policy", value: "no-referrer" },
+        ],
+      },
+      {
+        source: "/widget/v1.js",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=3600, stale-while-revalidate=86400" },
+          { key: "Access-Control-Allow-Origin", value: "*" },
+        ],
+      },
+    ];
+  },
   async redirects() {
     return [
       { source: "/entrar", destination: "/enter", permanent: true },
