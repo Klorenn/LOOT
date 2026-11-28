@@ -1,0 +1,86 @@
+import { decodeChestId } from "./chest-code";
+
+/** Popup side of the embeddable widget protocol (packages/widget/src/protocol.ts is the other side). */
+export const WIDGET_MSG_TYPE = "loot:claim:result";
+export const WIDGET_PROTOCOL_VERSION = 1;
+
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/**
+ * Validates the host origin passed in the popup query. Returns a canonical bare origin or null.
+ * https only; http://localhost only when `dev` is true. Never "*", "null", javascript:, paths or credentials.
+ */
+export function parseHostOrigin(raw: unknown, dev: boolean): string | null {
+  if (typeof raw !== "string" || raw === "" || raw === "*" || raw === "null") return null;
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (u.username || u.password) return null;
+  const ok = u.protocol === "https:" || (dev && u.protocol === "http:" && LOCAL_HOSTS.has(u.hostname));
+  if (!ok) return null;
+  // Canonical bare origin only: rejects paths, queries, fragments, trailing slash, odd casing/whitespace.
+  return u.origin === raw ? u.origin : null;
+}
+
+export function parseNonce(raw: unknown): string | null {
+  return typeof raw === "string" && /^[A-Za-z0-9_-]{16,64}$/.test(raw) ? raw : null;
+}
+
+/** `/widget/claim/<ref>`: numeric chest id or Sqids code. */
+export function resolveWidgetRef(ref: string): number | null {
+  if (/^\d{1,9}$/.test(ref)) return Number(ref);
+  // decodeChestId can throw on all-digit strings that decode to an unsafe integer.
+  try {
+    return decodeChestId(ref);
+  } catch {
+    return null;
+  }
+}
+
+export type WidgetStatus = "claimed" | "cancelled" | "error";
+
+export interface WidgetResult {
+  type: typeof WIDGET_MSG_TYPE;
+  v: typeof WIDGET_PROTOCOL_VERSION;
+  nonce: string;
+  status: WidgetStatus;
+  chestRef: string;
+  txHash?: string;
+  error?: string;
+}
+
+export function buildResult(p: {
+  status: WidgetStatus;
+  nonce: string;
+  chestRef: string;
+  txHash?: string;
+  error?: string;
+}): WidgetResult {
+  const r: WidgetResult = {
+    type: WIDGET_MSG_TYPE,
+    v: WIDGET_PROTOCOL_VERSION,
+    nonce: p.nonce,
+    status: p.status,
+    chestRef: p.chestRef,
+  };
+  if (p.txHash) r.txHash = p.txHash;
+  if (p.error) r.error = p.error.slice(0, 300);
+  return r;
+}
+
+/** Posts to the opener with an explicit targetOrigin (re-validated here). Returns whether it posted. */
+export function postResult(
+  opener: { postMessage: (m: unknown, targetOrigin: string) => void } | null,
+  hostOrigin: string,
+  msg: WidgetResult,
+  dev: boolean,
+): boolean {
+  if (!opener) return false;
+  const target = parseHostOrigin(hostOrigin, dev);
+  if (!target) return false;
+  opener.postMessage(msg, target);
+  return true;
+}

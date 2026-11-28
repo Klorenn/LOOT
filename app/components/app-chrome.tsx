@@ -10,7 +10,8 @@ import { SessionProvider } from "@/lib/session";
 export function AppChrome({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const isLanding = path === "/";
-  const isAuth = path === "/login" || path === "/register";
+  // /widget/* is the embeddable claim popup: no nav or footer, it is a small window.
+  const isAuth = path === "/login" || path === "/register" || (path?.startsWith("/widget/") ?? false);
   if (isAuth)
     return (
       <SessionProvider>
