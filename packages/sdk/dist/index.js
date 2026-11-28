@@ -8,8 +8,8 @@ export { ARGON2ID_V1, KDF_ARGON2ID_V1, UnknownKdfError, argon2idAnswerField, der
 export { poseidon2, fieldToHex, fingerprintAnswer } from "./poseidon.js";
 export { V2_REF_OFFSET, refOf, splitRef, groupIdOf, circuitChestId, recipientField } from "./ids.js";
 export { snarkToContractProof, proveClaim } from "./proof.js";
-export { ChestError, CONTRACT_ERRORS, contractErrorCode, toChestError } from "./errors.js";
+export { ChestError, CONTRACT_ERRORS, contractErrorCode, toChestError, tryChestError } from "./errors.js";
 export { createRegistryClient } from "./registry.js";
 export { Client as RegistryV2Client, Errors as RegistryErrors } from "./v2.js";
-export { AUTH_VALID_LEDGERS, ClaimSimulationError, buildClaimTxWithAuth, checkClaimAuthEntry, claimArgsToScVals, prepareClaimAuth, sendAndWait, signClaimAuthEntry, } from "./claim-auth.js";
+export { AUTH_VALID_LEDGERS, ClaimSimulationError, buildClaimTxWithAuth, checkClaimAuthEntry, claimArgsToScVals, contractCodeFromDiagnostics, prepareClaimAuth, sendAndWait, signClaimAuthEntry, } from "./claim-auth.js";
 export { claimChest } from "./claim.js";

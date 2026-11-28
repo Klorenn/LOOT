@@ -107,3 +107,17 @@ describe("fingerprintAnswer / randomSalt", () => {
     expect(randomSalt()).not.toBe(s);
   });
 });
+
+describe("parity with the app (vectors computed with app/lib)", () => {
+  it("v1 answerToField('lisboa')", () => {
+    expect(answerToField("lisboa").toString()).toBe(
+      "429097790601191941487177840792825793727928741531295526994677981544603349974",
+    );
+  });
+  it("fingerprintAnswer for a fixed answer and salt, both kdfs", async () => {
+    const v1 = await fingerprintAnswer("The Third Door", 123456789n, "v1");
+    expect(v1.fingerprintHex).toBe("01d651290ca579e5f57dc336688176877941a6e4002cd208abed9813a02eb6b6");
+    const ar = await fingerprintAnswer("The Third Door", 123456789n, "argon2id-v1");
+    expect(ar.fingerprintHex).toBe("225dd124057a0d98f594921a73c5db86e824f15f6b29e3a813889085f11aecef");
+  });
+});

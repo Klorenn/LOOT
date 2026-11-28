@@ -67,6 +67,10 @@ export declare function checkClaimAuthEntry(authEntryXdr: string, o: {
     contractId: string;
     args: ClaimArgs;
     currentLedger?: number;
+    /** SDK addition: structural check of an UNSIGNED entry (before signing). */
+    allowUnsigned?: boolean;
+    /** SDK addition: reject signatures that expire after this ledger. */
+    maxExpirationLedger?: number;
 }): xdr.SorobanAuthorizationEntry;
 /**
  * Build the final claim tx carrying the player's signed auth entry, simulate it in ENFORCING mode
@@ -80,6 +84,11 @@ export declare function buildClaimTxWithAuth(server: Server, o: TxOpts & {
     tx: Transaction;
     resourceFee: bigint;
 }>;
+/**
+ * Contract error code from diagnostic events of a failed transaction (decoded events or base64 XDR), or null.
+ * Looks for an `ScError` of type contract anywhere in the event topics/data.
+ */
+export declare function contractCodeFromDiagnostics(events: unknown): number | null;
 /** Submit a signed tx and wait for the result. Throws "TRY_AGAIN_LATER" so callers can bump the fee. */
 export declare function sendAndWait(server: Server, tx: Transaction, timeoutMs?: number): Promise<{
     hash: string;

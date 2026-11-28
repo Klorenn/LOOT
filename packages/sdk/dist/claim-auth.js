@@ -97,9 +97,12 @@ export function checkClaimAuthEntry(authEntryXdr, o) {
     }
     if (info.address !== o.args.recipient)
         throw new Error("auth entry is not signed for the recipient");
-    if (!info.signed)
+    if (!info.signed && !o.allowUnsigned)
         throw new Error("auth entry is not signed");
-    if (o.currentLedger !== undefined && (info.signatureExpirationLedger ?? 0) <= o.currentLedger) {
+    if (info.signed && o.maxExpirationLedger !== undefined && (info.signatureExpirationLedger ?? 0) > o.maxExpirationLedger) {
+        throw new Error("auth entry signature expires too late");
+    }
+    if (info.signed && o.currentLedger !== undefined && (info.signatureExpirationLedger ?? 0) <= o.currentLedger) {
         throw new Error("auth entry signature expired");
     }
     const inv = info.invocation;
@@ -139,6 +142,47 @@ export async function buildClaimTxWithAuth(server, o) {
     }
     return { tx, resourceFee: BigInt(sim.minResourceFee) };
 }
+/**
+ * Contract error code from diagnostic events of a failed transaction (decoded events or base64 XDR), or null.
+ * Looks for an `ScError` of type contract anywhere in the event topics/data.
+ */
+export function contractCodeFromDiagnostics(events) {
+    if (!Array.isArray(events))
+        return null;
+    const find = (v) => {
+        const t = v.switch().name;
+        if (t === "scvError") {
+            const err = v.error();
+            return err.switch().name === "sceContract" ? err.contractCode() : null;
+        }
+        if (t === "scvVec")
+            for (const x of v.vec() ?? []) {
+                const c = find(x);
+                if (c !== null)
+                    return c;
+            }
+        if (t === "scvMap")
+            for (const m of v.map() ?? []) {
+                const c = find(m.key()) ?? find(m.val());
+                if (c !== null)
+                    return c;
+            }
+        return null;
+    };
+    for (const ev of events) {
+        try {
+            const d = typeof ev === "string" ? xdr.DiagnosticEvent.fromXDR(ev, "base64") : ev;
+            const body = d.event().body().v0();
+            for (const v of [...body.topics(), body.data()]) {
+                const c = find(v);
+                if (c !== null)
+                    return c;
+            }
+        }
+        catch { /* undecodable event: ignore */ }
+    }
+    return null;
+}
 /** Submit a signed tx and wait for the result. Throws "TRY_AGAIN_LATER" so callers can bump the fee. */
 export async function sendAndWait(server, tx, timeoutMs = 60_000) {
     const sent = await server.sendTransaction(tx);
@@ -153,7 +197,8 @@ export async function sendAndWait(server, tx, timeoutMs = 60_000) {
         if (r.status === Api.GetTransactionStatus.SUCCESS)
             return { hash: sent.hash, ledger: r.ledger, status: r.status };
         if (r.status === Api.GetTransactionStatus.FAILED) {
-            const e = new Error(`transaction ${sent.hash} failed`);
+            const code = contractCodeFromDiagnostics(r.diagnosticEventsXdr);
+            const e = new Error(`transaction ${sent.hash} failed${code !== null ? `: Error(Contract, #${code})` : ""}`);
             e.hash = sent.hash;
             throw e;
         }

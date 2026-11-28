@@ -25,3 +25,18 @@ describe("contract errors", () => {
     expect(toChestError(new Error("boom")).name).toBe("ChestError");
   });
 });
+
+describe("errors thrown by the bindings' unwrap()", () => {
+  it.each([
+    ["ChestNotFound", 1],
+    ["SoldOut", 4],
+    ["AlreadyClaimed", 16],
+  ])("maps Error(%s) by name", (name, code) => {
+    const e = toChestError(new Error(name));
+    expect(e.name).toBe(name);
+    expect(e.code).toBe(code);
+  });
+  it("does not map unrelated messages that merely contain a name", () => {
+    expect(toChestError(new Error("something about SoldOut elsewhere")).code).toBeNull();
+  });
+});

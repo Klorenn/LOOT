@@ -12,12 +12,12 @@ export { V2_REF_OFFSET, refOf, splitRef, groupIdOf, circuitChestId, recipientFie
 export type { RegistryVersion } from "./ids.js";
 export { snarkToContractProof, proveClaim } from "./proof.js";
 export type { Asset, ChestProofHex, ProveClaimInput, ProveClaimResult } from "./proof.js";
-export { ChestError, CONTRACT_ERRORS, contractErrorCode, toChestError } from "./errors.js";
+export { ChestError, CONTRACT_ERRORS, contractErrorCode, toChestError, tryChestError } from "./errors.js";
 export { createRegistryClient } from "./registry.js";
 export type { RegistryClient, RegistryClientOptions } from "./registry.js";
 export { Client as RegistryV2Client, Errors as RegistryErrors } from "./v2.js";
 export type { Chest, Proof } from "./v2.js";
-export { AUTH_VALID_LEDGERS, ClaimSimulationError, buildClaimTxWithAuth, checkClaimAuthEntry, claimArgsToScVals, prepareClaimAuth, sendAndWait, signClaimAuthEntry, } from "./claim-auth.js";
+export { AUTH_VALID_LEDGERS, ClaimSimulationError, buildClaimTxWithAuth, checkClaimAuthEntry, claimArgsToScVals, contractCodeFromDiagnostics, prepareClaimAuth, sendAndWait, signClaimAuthEntry, } from "./claim-auth.js";
 export type { ClaimArgs, TxOpts } from "./claim-auth.js";
 export { claimChest } from "./claim.js";
 export type { ClaimChestInput, ClaimChestResult } from "./claim.js";

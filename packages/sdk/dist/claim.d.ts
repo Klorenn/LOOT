@@ -1,6 +1,6 @@
 import { Keypair } from "@stellar/stellar-sdk";
 import { type NetworkConfig, type NetworkName } from "./config.js";
-import type { Kdf } from "./kdf.js";
+import { type Kdf } from "./kdf.js";
 import { type Asset, type ProveClaimResult } from "./proof.js";
 import type { SigningCallback } from "@stellar/stellar-sdk";
 export type ClaimChestInput = {

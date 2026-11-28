@@ -18,8 +18,9 @@ async function loadAsset(a) {
     const isUrl = a instanceof URL;
     const href = isUrl ? a.href : a;
     if (isUrl && a.protocol === "file:") {
-        const { fileURLToPath } = await import("node:url");
-        return fileURLToPath(a);
+        // no node:url import (keeps bundlers happy): file URL -> path
+        const path = decodeURIComponent(a.pathname);
+        return /^\/[A-Za-z]:\//.test(path) ? path.slice(1) : path;
     }
     if (isUrl || /^https?:\/\//i.test(href)) {
         const res = await fetch(href);

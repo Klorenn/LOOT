@@ -35,11 +35,24 @@ export function contractErrorCode(e: unknown): number | null {
   return m ? Number(m[1]) : null;
 }
 
+/**
+ * The registry error behind a thrown value, or null. Matches `Error(Contract, #N)` anywhere in the message, or
+ * (the generated bindings' `unwrap()` throws `Error("ChestNotFound")`) a message that IS a known error name.
+ */
+export function tryChestError(e: unknown): ChestError | null {
+  if (e instanceof ChestError) return e;
+  const msg = e instanceof Error ? e.message : String(e);
+  let code = contractErrorCode(e);
+  if (code === null) {
+    const m = msg.trim().replace(/^Error:\s*/, "");
+    const hit = Object.entries(CONTRACT_ERRORS).find(([, v]) => v.name === m);
+    if (hit) code = Number(hit[0]);
+  }
+  const known = code !== null ? CONTRACT_ERRORS[code] : undefined;
+  return known ? new ChestError(known.name, known.message, code, e) : null;
+}
+
 /** Map any thrown value to a named ChestError (unknown ones stay "ChestError" with the original message). */
 export function toChestError(e: unknown): ChestError {
-  if (e instanceof ChestError) return e;
-  const code = contractErrorCode(e);
-  const known = code !== null ? CONTRACT_ERRORS[code] : undefined;
-  if (known) return new ChestError(known.name, known.message, code, e);
-  return new ChestError("ChestError", e instanceof Error ? e.message : String(e), code, e);
+  return tryChestError(e) ?? new ChestError("ChestError", e instanceof Error ? e.message : String(e), contractErrorCode(e), e);
 }

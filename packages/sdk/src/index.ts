@@ -24,7 +24,7 @@ export type { RegistryVersion } from "./ids.js";
 export { snarkToContractProof, proveClaim } from "./proof.js";
 export type { Asset, ChestProofHex, ProveClaimInput, ProveClaimResult } from "./proof.js";
 
-export { ChestError, CONTRACT_ERRORS, contractErrorCode, toChestError } from "./errors.js";
+export { ChestError, CONTRACT_ERRORS, contractErrorCode, toChestError, tryChestError } from "./errors.js";
 
 export { createRegistryClient } from "./registry.js";
 export type { RegistryClient, RegistryClientOptions } from "./registry.js";
@@ -37,6 +37,7 @@ export {
   buildClaimTxWithAuth,
   checkClaimAuthEntry,
   claimArgsToScVals,
+  contractCodeFromDiagnostics,
   prepareClaimAuth,
   sendAndWait,
   signClaimAuthEntry,

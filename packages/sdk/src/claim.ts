@@ -7,12 +7,13 @@ import {
   prepareClaimAuth,
   sendAndWait,
   signClaimAuthEntry,
+  AUTH_VALID_LEDGERS,
   claimArgsToScVals,
   type ClaimArgs,
 } from "./claim-auth.js";
 import { requireMainnetDeployment, resolveNetwork, type NetworkConfig, type NetworkName } from "./config.js";
-import { toChestError } from "./errors.js";
-import type { Kdf } from "./kdf.js";
+import { tryChestError } from "./errors.js";
+import { parseKdf, type Kdf } from "./kdf.js";
 import { proveClaim, type Asset, type ProveClaimResult } from "./proof.js";
 import { createRegistryClient } from "./registry.js";
 import { V2_REF_OFFSET, splitRef } from "./ids.js";
@@ -61,6 +62,8 @@ function resolveChestId(i: ClaimChestInput): bigint {
 export async function claimChest(i: ClaimChestInput): Promise<ClaimChestResult> {
   const net = resolveNetwork(i.network);
   const contractId = i.contractId ?? requireMainnetDeployment(net).registryV2;
+  if (i.recipientKeypair && i.signer) throw new Error("pass either recipientKeypair or signer, not both");
+  parseKdf(i.kdf); // unknown tag: fail before any network call, as UnknownKdfError
   const recipient = i.recipientKeypair?.publicKey() ?? i.signer?.address;
   if (!recipient) throw new Error("pass recipientKeypair or signer");
   const signer: Keypair | SigningCallback = i.recipientKeypair ?? i.signer!.sign;
@@ -106,8 +109,12 @@ export async function claimChest(i: ClaimChestInput): Promise<ClaimChestResult> 
       // Relayer flow (separate fee payer): the recipient signs the claim auth entry, the fee payer signs the envelope.
       const o = { networkPassphrase: net.passphrase, contractId, source: feePayer.publicKey(), args };
       const prep = await prepareClaimAuth(server, o);
+      const maxExpirationLedger = prep.latestLedger + AUTH_VALID_LEDGERS;
+      if (prep.validUntilLedger > maxExpirationLedger) throw new Error("auth validity window is too long");
+      // check what we are about to sign (the simulated entry must be exactly this claim), sign, check the result
+      checkClaimAuthEntry(prep.authEntry, { contractId, args, allowUnsigned: true });
       const signed = await signClaimAuthEntry(prep.authEntry, signer, prep.validUntilLedger, net.passphrase);
-      const auth = checkClaimAuthEntry(signed, { contractId, args, currentLedger: prep.latestLedger });
+      const auth = checkClaimAuthEntry(signed, { contractId, args, currentLedger: prep.latestLedger, maxExpirationLedger });
       tx = (await buildClaimTxWithAuth(server, { ...o, auth, fee: "1000", instructionLeeway: 100_000_000 })).tx;
       i.onStage?.("submit");
     }
@@ -115,6 +122,7 @@ export async function claimChest(i: ClaimChestInput): Promise<ClaimChestResult> 
     const sent = await sendAndWait(server, tx);
     return { hash: sent.hash, ledger: sent.ledger, chestId, groupId, prove };
   } catch (e) {
-    throw toChestError(e);
+    // contract errors become named ChestErrors; anything else (UnknownKdfError, network, ...) is rethrown as is
+    throw tryChestError(e) ?? e;
   }
 }

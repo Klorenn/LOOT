@@ -46,3 +46,11 @@ describe("recipientField", () => {
     expect(recipientField(Keypair.random().publicKey()).hex).not.toBe(f.hex);
   });
 });
+
+describe("parity with the app and the contract (vectors computed with app/lib)", () => {
+  it("recipientField matches app/lib/recipient.ts (= contract field_from_address)", () => {
+    const f = recipientField("GADNYHTC5RSY4WGE2NOMNPKNQ3EDVL7Q4NPKIUEHGUW55DXT6ND5I2PP");
+    expect(f.hex).toBe("00698ff068a5cb70c6a57edcca6dc9341d6f7a2eb457824c0a74f0716c44c46f");
+    expect(f.decimal).toBe("186512372937203834230023430517634654078896954529733172642789193034406085743");
+  });
+});
