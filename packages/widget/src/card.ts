@@ -176,13 +176,18 @@ export function mount(el: Element, opts: MountOptions): Mounted {
 
   fetch(buildApiUrl(origin, opts.chest, network), { credentials: "omit", headers: { accept: "application/json" } })
     .then(async (r) => {
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      if (!r.ok) {
+        const b = await r.json().catch(() => null);
+        if (b && (b as { error?: unknown }).error === "unavailable on this network") throw new Error("unavailable");
+        throw new Error(`HTTP ${r.status}`);
+      }
       const c = parseChest(await r.json());
       if (!c) throw new Error("bad payload");
       if (!destroyed) render(c);
     })
-    .catch(() => {
+    .catch((e) => {
       if (destroyed) return;
+      if (e instanceof Error && e.message === "unavailable") return show("Unavailable on this network.");
       show("Couldn't load this chest. ");
       const a = h("a", { href: buildChestUrl(origin, opts.chest, network), target: "_blank", rel: "noopener noreferrer" }, "Open it on Loot");
       card.querySelector(".note")!.appendChild(a);

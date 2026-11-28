@@ -106,6 +106,15 @@ describe("network option", () => {
     const u = new URL((open.mock.calls[0] as unknown as [string])[0]);
     expect(u.searchParams.get("network")).toBe("mainnet");
   });
+  it("shows 'unavailable on this network' when the server fails closed", async () => {
+    mockFetch({ error: "unavailable on this network" }, false);
+    const el = document.createElement("div");
+    document.body.append(el);
+    mount(el, { chest: "9", network: "mainnet" });
+    await flush();
+    expect(el.shadowRoot!.textContent).toMatch(/unavailable on this network/i);
+    expect(el.shadowRoot!.querySelector("button")).toBeNull();
+  });
   it("rejects an invalid network without fetching", async () => {
     const f = mockFetch(CHEST);
     const el = document.createElement("div");

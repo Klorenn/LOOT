@@ -8,6 +8,7 @@ import {
 import { cfg } from "@/lib/cfg";
 import { getChestMeta } from "@/lib/chest-store";
 import { readChest, type OnChainChest } from "@/lib/chain";
+import { netGate } from "@/lib/net-override";
 import { resolveWidgetRef } from "@/lib/widget-popup";
 
 /** Premio y cupos leídos del contrato (`get_chest`), no de la config. */
@@ -41,7 +42,7 @@ async function onChain(id: number) {
 }
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   ctx: { params: Promise<{ id: string }> },
 ) {
   const { id } = await ctx.params;
@@ -49,6 +50,13 @@ export async function GET(
   const n = resolveWidgetRef(id);
   if (n === null) {
     return NextResponse.json({ error: "not found" }, { status: 404 });
+  }
+
+  // An explicit ?net= must match the resolved network: never serve another network's chest.
+  const gate = netGate(req.nextUrl.searchParams.get("net"), (await cfg()).net);
+  if (gate === "bad") return NextResponse.json({ error: "invalid network" }, { status: 400 });
+  if (gate === "unavailable") {
+    return NextResponse.json({ error: "unavailable on this network" }, { status: 404 });
   }
 
   // Cofre #1 legacy: misma pregunta en UI, pero la huella era de "42".

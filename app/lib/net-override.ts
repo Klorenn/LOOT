@@ -12,3 +12,14 @@ export function apiNetOverride(method: string, pathname: string, netParam: strin
   if (!/^\/api\/chests\/(\d{1,9}|[a-z0-9]{8,32})$/.test(pathname)) return null;
   return parseNet(netParam);
 }
+
+/**
+ * Fail-closed gate for an explicit `?net=` on the public chest read: if the requested network is not the
+ * one the server resolved (e.g. mainnet not configured falls back to testnet), the data must not be served.
+ */
+export function netGate(netParam: string | null, effective: Net): "ok" | "bad" | "unavailable" {
+  if (netParam === null) return "ok";
+  const want = parseNet(netParam);
+  if (!want) return "bad";
+  return want === effective ? "ok" : "unavailable";
+}
