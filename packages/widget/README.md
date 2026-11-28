@@ -15,7 +15,9 @@ Or a placeholder (the script can be anywhere on the page):
 <script src="https://www.findloot.xyz/widget/v1.js" async></script>
 ```
 
-Attributes: `data-chest` / `data-loot-chest` (chest ref, the id used by `GET /api/chests/{ref}`), `data-theme` (`dark` | `light`), `data-origin` (Loot origin; a `<script>` defaults to the origin it was loaded from).
+Attributes: `data-chest` / `data-loot-chest` (chest ref: the numeric id or the code from `/chest/<code>`), `data-theme` (`dark` | `light`), and on the `<script>` tag only: `data-origin` (Loot origin, defaults to the origin the script was loaded from) and `data-network` (`mainnet` | `testnet`). Placeholders inherit origin and network from the script tag; their own `data-origin` / `data-network` are ignored, because sanitized user HTML can carry `data-*` attributes. Use `mount({ origin })` in JS as the explicit override.
+
+Set the network: the same numeric id is a different chest on mainnet and testnet. The card reads the chest with `?net=` and the popup refuses to claim (and reports `error`) if its own network differs. The widget never changes the user's network cookie.
 
 Each result is also dispatched as a bubbling DOM event, so one-liner embeds can listen:
 
@@ -35,6 +37,7 @@ import { mount, openClaim } from "@findloot/widget";
 mount(document.getElementById("slot")!, {
   chest: "6",
   theme: "dark",            // "dark" | "light"
+  network: "testnet",      // "mainnet" | "testnet"
   origin: "https://www.findloot.xyz", // optional
   onResult: (r) => console.log(r.status, r.txHash),
 });
@@ -63,6 +66,9 @@ Also exported: `autoMount()`, `findTargets()`, `acceptMessage()`, `createNonce()
 - The popup route is served with `frame-ancestors 'none'` and without `Cross-Origin-Opener-Policy: same-origin`, so it cannot be framed but keeps `window.opener`.
 - The card renders chest text with `textContent` inside a Shadow DOM: chest titles are user content and are never parsed as HTML, and host CSS cannot restyle the card.
 - Passkeys are bound to findloot.xyz, so the player has the same smart wallet on every site that embeds Loot.
+
+- Users should check that the popup's address bar shows findloot.xyz before signing anything. Pop-up windows are the one place a phishing page can imitate the flow, so hosts must not set `origin` from untrusted input.
+- Private chests that need the `#s=` salt fragment are not supported; in the popup the fragment is read once and later `hashchange` events are ignored.
 
 ## Popup blocked
 

@@ -9,3 +9,4 @@
 - Popup-blocked fallback link and `cancelled` on user close.
 - `loot:result` bubbling DOM event.
 - IIFE bundle served at `https://www.findloot.xyz/widget/v1.js`.
+- `network` option and `data-network` (script tag only); `data-origin` is honoured only on the script tag.
