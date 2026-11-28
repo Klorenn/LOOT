@@ -1,0 +1,41 @@
+{
+  "name": "@findloot/widget",
+  "version": "0.1.0",
+  "description": "Embeddable Loot chest card: one script line, claim runs in a findloot.xyz popup, result comes back over origin-checked postMessage.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Loot",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Klorenn/LOOT.git",
+    "directory": "packages/widget"
+  },
+  "homepage": "https://github.com/Klorenn/LOOT",
+  "keywords": ["stellar", "soroban", "zk", "loot", "widget", "embed"],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "README.md", "CHANGELOG.md"],
+  "sideEffects": false,
+  "scripts": {
+    "build": "node scripts/bundle.mjs && tsc -p tsconfig.json --emitDeclarationOnly",
+    "sync-app": "node scripts/bundle.mjs --sync-app",
+    "prepublishOnly": "npm run build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "jsdom": "^26.1.0",
+    "typescript": "^5.6.2",
+    "vitest": "^3.2.4"
+  },
+  "engines": { "node": ">=18" },
+  "publishConfig": { "access": "public" }
+}
