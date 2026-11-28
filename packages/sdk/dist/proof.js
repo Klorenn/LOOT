@@ -1,0 +1,74 @@
+import * as snarkjs from "snarkjs";
+import { hexToBytes, normalizeAnswer } from "./answer.js";
+import { circuitChestId } from "./ids.js";
+import { deriveAnswerField, parseKdf } from "./kdf.js";
+import { fieldToHex, poseidon2 } from "./poseidon.js";
+import { recipientField } from "./ids.js";
+const feHex = (s) => BigInt(s).toString(16).padStart(64, "0");
+/** snarkjs proof -> wire format of the Soroban verifier (ethereum-uncompressed; G2 coordinates swapped). */
+export function snarkToContractProof(proof) {
+    const a = feHex(proof.pi_a[0]) + feHex(proof.pi_a[1]);
+    const b = feHex(proof.pi_b[0][1]) + feHex(proof.pi_b[0][0]) + feHex(proof.pi_b[1][1]) + feHex(proof.pi_b[1][0]);
+    const c = feHex(proof.pi_c[0]) + feHex(proof.pi_c[1]);
+    return { a, b, c };
+}
+async function loadAsset(a) {
+    if (a instanceof Uint8Array)
+        return { type: "mem", data: a };
+    const isUrl = a instanceof URL;
+    const href = isUrl ? a.href : a;
+    if (isUrl && a.protocol === "file:") {
+        const { fileURLToPath } = await import("node:url");
+        return fileURLToPath(a);
+    }
+    if (isUrl || /^https?:\/\//i.test(href)) {
+        const res = await fetch(href);
+        if (!res.ok)
+            throw new Error(`could not fetch circuit asset ${href}: HTTP ${res.status}`);
+        return { type: "mem", data: new Uint8Array(await res.arrayBuffer()) };
+    }
+    return href; // file path (Node) or same-origin relative URL (browser, handled by snarkjs)
+}
+function randomField() {
+    return BigInt("0x" + Array.from(crypto.getRandomValues(new Uint8Array(31)), (b) => b.toString(16).padStart(2, "0")).join(""));
+}
+/**
+ * Prove knowledge of the answer for a claim. Mirrors the app (app/lib/zk.ts): same circuit inputs
+ * (answer, salt, playerSecret, chestId, recipient) and the same public signal order.
+ */
+export async function proveClaim(input) {
+    const kdf = parseKdf(input.kdf); // unknown tag: throw before doing any work
+    const salt = BigInt(input.salt);
+    const groupId = BigInt(input.groupId);
+    const playerSecret = input.playerSecret !== undefined ? BigInt(input.playerSecret) : randomField();
+    const answer = await deriveAnswerField(normalizeAnswer(input.answer), salt, kdf);
+    const recipient = BigInt(recipientField(input.recipient).decimal);
+    const [wasm, zkey] = await Promise.all([loadAsset(input.wasm), loadAsset(input.zkey)]);
+    try {
+        const { proof, publicSignals } = await snarkjs.groth16.fullProve({
+            answer: answer.toString(),
+            salt: salt.toString(),
+            playerSecret: playerSecret.toString(),
+            chestId: groupId.toString(),
+            recipient: recipient.toString(),
+        }, wasm, zkey);
+        const hex = snarkToContractProof(proof);
+        const nullifier = await poseidon2(playerSecret, groupId);
+        const fingerprint = await poseidon2(answer, salt);
+        return {
+            proof: { a: hexToBytes(hex.a), b: hexToBytes(hex.b), c: hexToBytes(hex.c) },
+            nullifier: hexToBytes(fieldToHex(nullifier)),
+            publicSignals: publicSignals,
+            fingerprintHex: fieldToHex(fingerprint),
+            nullifierHex: fieldToHex(nullifier),
+            snarkProof: proof,
+        };
+    }
+    finally {
+        const g = globalThis;
+        const inNode = typeof process !== "undefined" && !!process.versions?.node;
+        if (inNode && !input.keepWorkers)
+            await g.curve_bn128?.terminate?.();
+    }
+}
+export { circuitChestId };

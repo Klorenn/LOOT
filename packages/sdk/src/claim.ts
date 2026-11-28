@@ -1,4 +1,4 @@
-import { Keypair, type Transaction } from "@stellar/stellar-sdk";
+import { Keypair, Operation, TransactionBuilder, type Transaction } from "@stellar/stellar-sdk";
 import { Server } from "@stellar/stellar-sdk/rpc";
 import { Buffer } from "buffer";
 import {
@@ -7,6 +7,7 @@ import {
   prepareClaimAuth,
   sendAndWait,
   signClaimAuthEntry,
+  claimArgsToScVals,
   type ClaimArgs,
 } from "./claim-auth.js";
 import { requireMainnetDeployment, resolveNetwork, type NetworkConfig, type NetworkName } from "./config.js";
@@ -35,7 +36,7 @@ export type ClaimChestInput = {
   recipientKeypair?: Keypair;
   /** Alternative to a keypair: a G/C address plus a callback that signs the auth-entry preimage. */
   signer?: { address: string; sign: SigningCallback };
-  /** Fee payer / tx source. Defaults to the recipient (needs a funded G account). */
+  /** Fee payer / tx source (relayer). If it is not the recipient, the recipient signs the claim auth entry. */
   feePayer?: Keypair;
   contractId?: string;
   rpcUrl?: string;
@@ -90,14 +91,27 @@ export async function claimChest(i: ClaimChestInput): Promise<ClaimChestResult> 
     const args: ClaimArgs = { chestId, recipient, nullifier: Buffer.from(prove.nullifier), proof: {
       a: Buffer.from(prove.proof.a), b: Buffer.from(prove.proof.b), c: Buffer.from(prove.proof.c),
     } };
-    const o = { networkPassphrase: net.passphrase, contractId, source: feePayer.publicKey(), args };
-    const prep = await prepareClaimAuth(server, o);
-    const signed = await signClaimAuthEntry(prep.authEntry, signer, prep.validUntilLedger, net.passphrase);
-    const auth = checkClaimAuthEntry(signed, { contractId, args, currentLedger: prep.latestLedger });
-    const { tx } = await buildClaimTxWithAuth(server, { ...o, auth, fee: "1000", instructionLeeway: 100_000_000 });
-
-    i.onStage?.("submit");
-    (tx as Transaction).sign(feePayer);
+    let tx: Transaction;
+    if (feePayer.publicKey() === recipient) {
+      // Same account pays and receives: Soroban uses source-account credentials, so no separate auth entry is
+      // needed. Simulate (surfaces contract errors), assemble, sign the envelope.
+      i.onStage?.("submit");
+      const account = await server.getAccount(recipient);
+      const raw = new TransactionBuilder(account, { fee: "1000", networkPassphrase: net.passphrase })
+        .addOperation(Operation.invokeContractFunction({ contract: contractId, function: "claim", args: claimArgsToScVals(args) }))
+        .setTimeout(120)
+        .build();
+      tx = await server.prepareTransaction(raw);
+    } else {
+      // Relayer flow (separate fee payer): the recipient signs the claim auth entry, the fee payer signs the envelope.
+      const o = { networkPassphrase: net.passphrase, contractId, source: feePayer.publicKey(), args };
+      const prep = await prepareClaimAuth(server, o);
+      const signed = await signClaimAuthEntry(prep.authEntry, signer, prep.validUntilLedger, net.passphrase);
+      const auth = checkClaimAuthEntry(signed, { contractId, args, currentLedger: prep.latestLedger });
+      tx = (await buildClaimTxWithAuth(server, { ...o, auth, fee: "1000", instructionLeeway: 100_000_000 })).tx;
+      i.onStage?.("submit");
+    }
+    tx.sign(feePayer);
     const sent = await sendAndWait(server, tx);
     return { hash: sent.hash, ledger: sent.ledger, chestId, groupId, prove };
   } catch (e) {
