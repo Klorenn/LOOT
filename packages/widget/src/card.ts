@@ -148,6 +148,7 @@ export function mount(el: Element, opts: MountOptions): Mounted {
             note(r.txHash ? `Claimed. Tx ${r.txHash.slice(0, 8)}…` : "Claimed.", "ok");
           } else if (r.status === "error") note(r.error || "Claim failed.", "err");
           else note("Claim cancelled.");
+          host.dispatchEvent(new CustomEvent("loot:result", { detail: r, bubbles: true, composed: true }));
           opts.onResult?.(r);
         },
       });

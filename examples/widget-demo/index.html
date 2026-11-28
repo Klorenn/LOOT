@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Loot widget demo</title>
+  <style>
+    body{font:15px/1.5 system-ui,sans-serif;max-width:720px;margin:40px auto;padding:0 16px;background:#fafafa;color:#111}
+    code,pre{font:13px ui-monospace,Menlo,monospace}
+    pre{background:#111;color:#eee;padding:12px;border-radius:8px;overflow:auto}
+    #log{min-height:120px;white-space:pre-wrap}
+    .row{display:grid;grid-template-columns:420px 1fr;gap:24px;align-items:start}
+    @media(max-width:760px){.row{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <h1>Loot widget demo</h1>
+  <p>A plain page on a different origin from findloot.xyz. The card below is one script tag; the claim runs in a Loot popup.</p>
+  <pre>&lt;script src="https://www.findloot.xyz/widget/v1.js" data-chest="6" async&gt;&lt;/script&gt;</pre>
+
+  <div class="row">
+    <div id="slot"></div>
+    <div>
+      <h3>onResult log</h3>
+      <pre id="log">waiting for a result…</pre>
+    </div>
+  </div>
+
+  <script>
+    // Local testing: index.html?origin=http://localhost:3100&chest=6
+    var q = new URLSearchParams(location.search);
+    var origin = q.get("origin") || "https://www.findloot.xyz";
+    var chest = q.get("chest") || "6";
+    var log = document.getElementById("log");
+    document.addEventListener("loot:result", function (e) {
+      if (log.textContent.indexOf("waiting") === 0) log.textContent = "";
+      log.textContent += JSON.stringify(e.detail, null, 2) + "\n";
+    });
+    // The one-liner, injected so the demo can point at a local Loot.
+    var s = document.createElement("script");
+    s.src = origin + "/widget/v1.js";
+    s.async = true;
+    s.setAttribute("data-chest", chest);
+    s.setAttribute("data-theme", q.get("theme") || "dark");
+    document.getElementById("slot").appendChild(s);
+  </script>
+</body>
+</html>

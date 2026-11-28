@@ -173,6 +173,23 @@ describe("popup flow", () => {
     expect(onResult).toHaveBeenCalledTimes(1);
   });
 
+  it("dispatches a bubbling loot:result DOM event so one-liner embeds can listen", async () => {
+    vi.useFakeTimers();
+    mockFetch(CHEST);
+    const fake = { closed: false, close: vi.fn() } as { closed: boolean; close: () => void };
+    vi.stubGlobal("open", vi.fn(() => fake));
+    const el = document.createElement("div");
+    document.body.append(el);
+    mount(el, { chest: "9" });
+    await vi.advanceTimersByTimeAsync(0);
+    const seen = vi.fn();
+    document.addEventListener("loot:result", (e) => seen((e as CustomEvent).detail));
+    (el.shadowRoot!.querySelector("button") as HTMLButtonElement).click();
+    fake.closed = true;
+    vi.advanceTimersByTime(1500);
+    expect(seen).toHaveBeenCalledWith(expect.objectContaining({ status: "cancelled", chestRef: "9" }));
+  });
+
   it("emits cancelled when the user closes the popup", () => {
     vi.useFakeTimers();
     const fake = { closed: false, close: vi.fn() } as { closed: boolean; close: () => void };
