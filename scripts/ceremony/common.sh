@@ -12,10 +12,11 @@ R1CS_SHA256=c7696685542f119b8b37e748a23b3556181048cb4dadcab7fceef797505403d2
 SNARKJS=(npx -y snarkjs@0.7.6)
 ISSUE=https://github.com/Klorenn/LOOT/issues/4
 
-# Beacon announced on the issue before any contribution.
+# Beacon announced on the issue before any contribution (replaced on 2026-11-28, see docs/ceremony/ISSUE.md).
+# drand round 6691286 = 2026-12-02 00:00:00 UTC; ledger 65785400 closes about 2026-12-02 12:05 UTC.
 DRAND_CHAIN=8990e7a9aaed2ffed73dbd7092123d6f289930540d7651336225dc172e51b2ce
-DRAND_ROUND=6685526
-STELLAR_LEDGER=65750791
+DRAND_ROUND=6691286
+STELLAR_LEDGER=65785400
 
 die() { printf '\033[31m✘ %s\033[0m\n' "$*" >&2; exit 1; }
 ok() { printf '\033[32m✔ %s\033[0m\n' "$*"; }
