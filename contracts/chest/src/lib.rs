@@ -122,17 +122,18 @@ impl ChestZk {
         VERSION
     }
 
-    fn next_id(env: &Env) -> u64 {
+    fn next_id(env: &Env) -> Result<u64, Error> {
         let id: u64 = env.storage().instance().get(&DataKey::NextId).unwrap();
-        env.storage().instance().set(&DataKey::NextId, &(id + 1));
-        id
+        let next = id.checked_add(1).ok_or(Error::BadAmounts)?;
+        env.storage().instance().set(&DataKey::NextId, &next);
+        Ok(id)
     }
 
     /// Allocate a set id (from the same counter as chest ids, so it can never
     /// equal any chest id or any other set id). Only `creator` can add chests.
     pub fn create_set(env: Env, creator: Address) -> Result<u64, Error> {
         creator.require_auth();
-        let set_id = Self::next_id(&env);
+        let set_id = Self::next_id(&env)?;
         let owner_key = DataKey::SetOwner(set_id);
         env.storage().persistent().set(&owner_key, &creator);
         Self::extend_max(&env, &owner_key);
@@ -153,7 +154,7 @@ impl ChestZk {
         let secs = deadline
             .saturating_sub(env.ledger().timestamp())
             .saturating_add(CLOSE_GRACE);
-        let ledgers = secs / LEDGER_SECS + 1;
+        let ledgers = (secs / LEDGER_SECS).saturating_add(1);
         ledgers.min(env.storage().max_ttl() as u64) as u32
     }
 
@@ -253,7 +254,7 @@ impl ChestZk {
             &total,
         );
 
-        let id = Self::next_id(&env);
+        let id = Self::next_id(&env)?;
 
         let chest = Chest {
             creator,
@@ -347,7 +348,7 @@ impl ChestZk {
         env.storage().persistent().set(&claimed_key, &true);
         Self::extend_max(&env, &nkey);
         Self::extend_max(&env, &claimed_key);
-        chest.claims += 1;
+        chest.claims = chest.claims.checked_add(1).ok_or(Error::SoldOut)?;
         env.storage().persistent().set(&key, &chest);
         let ttl = Self::ttl_past(&env, chest.deadline);
         env.storage().persistent().extend_ttl(&key, ttl, ttl);
@@ -383,7 +384,11 @@ impl ChestZk {
             return Err(Error::StillActive);
         }
 
-        let remaining = chest.prize * ((chest.max_claims - chest.claims) as i128);
+        let unclaimed = chest.max_claims.checked_sub(chest.claims).ok_or(Error::BadAmounts)?;
+        let remaining = chest
+            .prize
+            .checked_mul(unclaimed as i128)
+            .ok_or(Error::BadAmounts)?;
         // Checks-effects-interactions: persist closed = true BEFORE the token transfer.
         chest.closed = true;
         env.storage().persistent().set(&key, &chest);
