@@ -14,5 +14,5 @@
   "schema": "groth16-verifier-manifest-v1",
   "serialization": "soroban-bn254-ethereum-uncompressed-big-endian-v1",
   "source_format": "snarkjs-json",
-  "vk_sha256": "3889d2e915b1118b40c0c825608bde088208f5d5b6e60ce4145b47a40fe070ef"
+  "vk_sha256": "79408e0a231b5e2c6c2e82e68ea6007ee33f79a818ab92cca6bda4141e98aa9e"
 }
