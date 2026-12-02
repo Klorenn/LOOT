@@ -65,6 +65,16 @@ jobs:
           command -v cargo-scout-audit || cargo install cargo-scout-audit --version "$SCOUT_VERSION" --locked
           command -v cargo-dylint || cargo install cargo-dylint --locked
           command -v dylint-link || cargo install dylint-link --locked
+      # dylint_internal 4.1.2 clones rust-clippy at "master", which no longer exists ("main" now), so the
+      # dylint_driver build script aborts (CoinFabrik/scout-audit#350). Patch it via cargo config so the
+      # driver that Scout builds at runtime uses a copy pointing at "main".
+      - name: Patch dylint_internal (rust-clippy master -> main)
+        run: |
+          dir="$RUNNER_TEMP/dylint_internal-4.1.2"
+          curl -fsSL https://static.crates.io/crates/dylint_internal/dylint_internal-4.1.2.crate | tar xz -C "$RUNNER_TEMP"
+          sed -i 's/"master"/"main"/' "$dir/src/clippy_utils/repository.rs"
+          grep -n '"main"' "$dir/src/clippy_utils/repository.rs"
+          printf '[patch.crates-io]\ndylint_internal = { path = "%s" }\n' "$dir" >> "$HOME/.cargo/config.toml"
       - name: Run Scout
         working-directory: contracts/chest
         run: |
