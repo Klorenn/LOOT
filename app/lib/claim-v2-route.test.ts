@@ -17,6 +17,9 @@ const gate = vi.fn();
 const readChest = vi.fn();
 const wasmHash = vi.fn();
 const quota = vi.fn();
+const build = vi.fn();
+const send = vi.fn();
+const order: string[] = [];
 let realAuth = true;
 vi.mock("@/lib/persistent-limit", async (orig) => ({
   ...(await orig<typeof import("@/lib/persistent-limit")>()),
@@ -24,8 +27,10 @@ vi.mock("@/lib/persistent-limit", async (orig) => ({
 }));
 vi.mock("@/lib/cfg", () => ({ cfg: async () => conf }));
 vi.mock("@/lib/relay-gate", () => ({ relayGate: (...a: unknown[]) => gate(...a) }));
+vi.mock("@/lib/inclusion-fee", () => ({ inclusionFee: async () => BigInt(100) }));
+vi.mock("@/lib/chest-store", () => ({ getChestMeta: async () => null, reserveSetClaim: async () => ({ ok: true, release: async () => undefined }) }));
 vi.mock("@/lib/rate-limit", () => ({ relayLimit: () => false }));
-vi.mock("@/lib/relay-guard", () => ({ relayMaxFee: () => BigInt(1), relayerSecretFor: () => Keypair.random().secret() }));
+vi.mock("@/lib/relay-guard", () => ({ relayMaxFee: () => BigInt(1e9), relayerSecretFor: () => Keypair.random().secret() }));
 vi.mock("@/lib/relay-limits", () => ({ decideSponsor: () => ({ ok: true }), relayerBalance: async () => BigInt(1e12), reserveFee: () => () => {} }));
 vi.mock("@/lib/chain", () => ({ readChest: (...a: unknown[]) => readChest(...a) }));
 vi.mock("@/lib/rpc", () => ({ withRpcUrl: (fn: (u: string) => unknown) => fn("http://rpc") }));
@@ -40,6 +45,8 @@ vi.mock("@findloot/chest", async (orig) => {
   return {
     ...real,
     prepareClaimAuth: (...a: unknown[]) => prepare(...a),
+    buildClaimTxWithAuth: (...a: unknown[]) => build(...a),
+    sendAndWait: (...a: unknown[]) => send(...a),
     checkClaimAuthEntry: (...a: Parameters<typeof real.checkClaimAuthEntry>) => (realAuth ? real.checkClaimAuthEntry(...a) : ({ signed: true } as never)),
   };
 });
@@ -66,6 +73,15 @@ describe("/api/claim v2 flow guards", () => {
     readChest.mockReset().mockResolvedValue({ token: "SAC", creator: "G", prize: BigInt(1e7) });
     quota.mockReset().mockResolvedValue({ ok: true, release: async () => undefined });
     realAuth = true;
+    order.length = 0;
+    build.mockReset().mockImplementation(async () => {
+      order.push("simulate");
+      return { tx: { sign: () => undefined }, resourceFee: BigInt(1000) };
+    });
+    send.mockReset().mockImplementation(async () => {
+      order.push("send");
+      return { hash: "H", ledger: 1 };
+    });
     wasmHash.mockReset();
   });
 
@@ -138,24 +154,60 @@ describe("/api/claim v2 flow guards", () => {
       expect((await POST(req(body()))).status).toBe(200);
     });
 
-    it("the per-chest sponsored-claim quota is taken only for a verified signed claim, and refuses when spent", async () => {
-      // prepare and a bad wallet signature never consume the quota
+    const signed = () => req(body({ phase: undefined, signedAuthEntry: "AAAA" }));
+    const grantQuota = (release = vi.fn(async () => undefined)) => {
+      quota.mockImplementation(async () => {
+        order.push("quota");
+        return { ok: true, release };
+      });
+      return release;
+    };
+
+    it("prepare and a structurally bad wallet signature never touch the quota", async () => {
       expect((await POST(req(body()))).status).toBe(200);
-      expect((await POST(req(body({ phase: undefined, signedAuthEntry: "AAAA" })))).status).toBe(400);
+      expect((await POST(signed())).status).toBe(400);
       expect(quota).not.toHaveBeenCalled();
-      // verified signature + spent quota: 429 before anything is sent
+    });
+
+    it("a junk claim (the simulation fails) never burns the quota", async () => {
+      realAuth = false;
+      build.mockRejectedValue(new Error("HostError: Error(Contract, #6)"));
+      expect((await POST(signed())).status).toBe(500);
+      expect(quota).not.toHaveBeenCalled();
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it("the quota is taken AFTER the simulation and BEFORE the submit, and kept when the claim lands", async () => {
+      realAuth = false;
+      const release = grantQuota();
+      expect((await POST(signed())).status).toBe(200);
+      expect(order).toEqual(["simulate", "quota", "send"]);
+      expect(quota).toHaveBeenCalledWith(expect.objectContaining({ net: conf.net, ref: V2_REF }));
+      expect(release).not.toHaveBeenCalled();
+    });
+
+    it("a spent quota refuses with 429 after the simulation and nothing is sent", async () => {
       realAuth = false;
       quota.mockResolvedValue({ ok: false, reason: "chest_quota" });
-      const r = await POST(req(body({ phase: undefined, signedAuthEntry: "AAAA" })));
+      const r = await POST(signed());
       expect(r.status).toBe(429);
       expect((await r.json()).code).toBe("chest_claim_quota");
-      expect(quota).toHaveBeenCalledWith(expect.objectContaining({ net: conf.net, ref: V2_REF }));
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it("the quota is released when the submit fails definitively (contract error)", async () => {
+      realAuth = false;
+      const release = grantQuota();
+      send.mockRejectedValue(new Error("HostError: Error(Contract, #5)"));
+      expect((await POST(signed())).status).toBe(500);
+      expect(release).toHaveBeenCalledTimes(1);
     });
 
     it("quota store down: fails closed with 503", async () => {
       realAuth = false;
       quota.mockResolvedValue({ ok: false, reason: "unavailable" });
-      expect((await POST(req(body({ phase: undefined, signedAuthEntry: "AAAA" })))).status).toBe(503);
+      expect((await POST(signed())).status).toBe(503);
+      expect(send).not.toHaveBeenCalled();
     });
   });
 

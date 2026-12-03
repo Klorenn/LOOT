@@ -93,6 +93,7 @@ export async function POST(req: NextRequest) {
   }
   let setClaim: SetClaimReservation | null = null;
   let submitted = false;
+  let claimQuota = null as { release: () => Promise<void> } | null; // mainnet v2: sponsored-claim quota slot (see takeQuota)
   try {
     // secreto de LA red de la petición: nunca se cae al de la otra
     const secret = relayerSecretFor(c);
@@ -207,16 +208,20 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Mainnet v2: cap on sponsored claims per chest per day (counted after the wallet signature is verified, so junk
-    // requests cannot burn another chest's quota).
-    if (c.IS_MAINNET && reg.version === 2) {
-      const q = await chestClaimQuota({ store: blobMarkerStore, net: c.net, ref: chestId });
-      if (!q.ok) {
-        await gate.release();
-        const d = gateDenial(q.reason);
-        return NextResponse.json(d.body, { status: d.status, headers: d.retryAfter ? { "retry-after": d.retryAfter } : undefined });
+    // Mainnet v2: cap on sponsored claims per chest per day. checkClaimAuthEntry is structural only, so the quota is NOT
+    // taken here: it is taken inside attemptV2 once the claim SIMULATES successfully (proof + require_auth verified),
+    // right before submit, and released if the submit definitely fails. Junk requests cannot burn a chest's quota.
+    class QuotaDenied extends Error {
+      constructor(readonly reason: "chest_quota" | "unavailable" | "set_creator" | "meta_ip") {
+        super("claim quota");
       }
     }
+    const takeQuota = async () => {
+      if (!(c.IS_MAINNET && reg.version === 2) || claimQuota) return;
+      const q = await chestClaimQuota({ store: blobMarkerStore, net: c.net, ref: chestId });
+      if (!q.ok) throw new QuotaDenied(q.reason);
+      claimQuota = q;
+    };
 
     // Chest sets: ONE Loot per account per set, enforced here only (OFF-CHAIN). This binds callers of this
     // relayer; it does NOT stop someone who uses a second account (sybil) or calls the contract directly.
@@ -255,6 +260,7 @@ export async function POST(req: NextRequest) {
           if (resourceFee + BigInt(inclusion) > maxFee) {
             throw new FeeCapError(`claim fee ${resourceFee + BigInt(inclusion)} above the cap ${maxFee}`);
           }
+          await takeQuota(); // the claim simulated fine: now it costs the chest one sponsored claim
           tx.sign(kp); // the relayer signs only the envelope (fee payer); the player signed the auth entry
           submitted = true; // from here on the outcome can be unknown (timeout, lost response)
           const r = await sendAndWait(server, tx);
@@ -332,6 +338,12 @@ export async function POST(req: NextRequest) {
         sent = await attempt((baseInclusion > BigInt(10000) ? baseInclusion : BigInt(10000)).toString()); // TRY_AGAIN: sube la inclusión (la fee total sigue bajo el tope)
       }
     } catch (e) {
+      if (e instanceof QuotaDenied) {
+        if (setClaim?.ok) await setClaim.release(); // nothing was sent
+        await gate.release();
+        const d = gateDenial(e.reason);
+        return NextResponse.json(d.body, { status: d.status, headers: d.retryAfter ? { "retry-after": d.retryAfter } : undefined });
+      }
       if (e instanceof FeeCapError) {
         console.warn("claim:", e.message);
         if (setClaim?.ok) await setClaim.release(); // nothing was sent: free the account's set slot
@@ -364,6 +376,8 @@ export async function POST(req: NextRequest) {
     // contract rejected it). On an ambiguous failure (timeout, lost response) it is kept: the account can
     // retry the SAME chest but not take another one, so a claim that actually landed can't be doubled.
     if (setClaim?.ok && (!submitted || code)) await setClaim.release().catch(() => {});
+    // same rule for the sponsored-claim quota: give it back only when the claim definitely did not happen
+    if (!submitted || code) await claimQuota?.release().catch(() => {});
     return NextResponse.json(
       { error: code ? `Error(Contract, #${code})` : "claim failed" },
       { status: 500 },
