@@ -203,6 +203,21 @@ describe("/api/claim v2 flow guards", () => {
       expect(release).toHaveBeenCalledTimes(1);
     });
 
+    it("TRY_AGAIN then the bumped attempt hits the fee cap: 503 and both the quota slot and the gate are released", async () => {
+      realAuth = false;
+      const release = grantQuota();
+      const gateRelease = vi.fn(async () => undefined);
+      gate.mockResolvedValue({ ok: true, release: gateRelease });
+      build.mockReset();
+      build.mockResolvedValueOnce({ tx: { sign: () => undefined }, resourceFee: BigInt(1000) });
+      build.mockResolvedValueOnce({ tx: { sign: () => undefined }, resourceFee: BigInt(2e9) }); // above the 1e9 cap
+      send.mockRejectedValueOnce(new Error("TRY_AGAIN_LATER"));
+      const r = await POST(signed());
+      expect(r.status).toBe(503);
+      expect(release).toHaveBeenCalledTimes(1);
+      expect(gateRelease).toHaveBeenCalledTimes(1);
+    });
+
     it("quota store down: fails closed with 503", async () => {
       realAuth = false;
       quota.mockResolvedValue({ ok: false, reason: "unavailable" });

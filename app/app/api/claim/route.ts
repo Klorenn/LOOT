@@ -347,6 +347,9 @@ export async function POST(req: NextRequest) {
       if (e instanceof FeeCapError) {
         console.warn("claim:", e.message);
         if (setClaim?.ok) await setClaim.release(); // nothing was sent: free the account's set slot
+        // also when the cap is hit by the TRY_AGAIN retry: the first attempt was rejected by the network, nothing landed
+        await claimQuota?.release().catch(() => undefined);
+        await gate.release();
         return NextResponse.json({ error: "claim fee above the relayer cap" }, { status: 503 });
       }
       throw e;
