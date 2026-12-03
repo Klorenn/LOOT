@@ -3,13 +3,15 @@
 //   dead  -> create_chest 1 XLM x 1, 31 days    -> Error(Contract, #15) BadDeadline
 //   steal -> victim's proof for chest 1 submitted by the thief to itself -> Error(Contract, #6) InvalidProof
 // Footprint/resources come from simulating a VALID twin of each call; the invalid call reuses them.
-// Usage: node failtx.mjs <dry|send> <cap|dead|steal>...   (run from app/ for node_modules)
+// Usage: copy into app/ (for node_modules) and run: node negative-txs.mjs <dry|send> <cap|dead|steal>...
+// "send" signs with the `loot-mn-deployer` stellar-cli key. The answer "test123" is the maintainer demo chest 1.
 import { execFileSync } from "node:child_process";
 import { writeFileSync, readFileSync, existsSync } from "node:fs";
 import {
   rpc, Contract, TransactionBuilder, Networks, Address, nativeToScVal, xdr, Keypair, scValToNative,
 } from "@stellar/stellar-sdk";
-import { proveClaim } from "/Users/paukoh/Chest ZK/packages/sdk/dist/index.js";
+const ROOT = new URL("../../", import.meta.url);
+const { proveClaim } = await import(new URL("packages/sdk/dist/index.js", ROOT).href);
 
 const [mode, ...which] = process.argv.slice(2);
 const RPC = "https://mainnet.sorobanrpc.com";
@@ -18,9 +20,9 @@ const XLM_SAC = "CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA";
 const THIEF = "GBLCVZXOJR36M5YC2EX2JU5XDPKA5PVUOJFRMPXPOIRXIQS3NDSB3SP6"; // deployer, signs
 const VICTIM = "GBTDED5SE2QAKFQ3Y6NY75QGCKQTQ3Z6H3ZYM4PWUX3X36QMOKEEJFPQ";
 const CHEST = 1n, CHEST_REF = 1000000001;
-const ZKEY = "/Users/paukoh/Chest ZK/circuits/ceremony/multiparty-2026-12/chest_final.zkey";
-const WASM = "/Users/paukoh/Chest ZK/app/public/zk/chest.wasm";
-const OUT = "/private/tmp/claude-501/-Users-paukoh-Chest-ZK/c80ed7b7-8433-42ec-a3a4-dd28ba4a7da7/scratchpad/failtx/out.json";
+const ZKEY = decodeURIComponent(new URL("circuits/ceremony/multiparty-2026-12/chest_final.zkey", ROOT).pathname);
+const WASM = decodeURIComponent(new URL("app/public/zk/chest.wasm", ROOT).pathname);
+const OUT = process.env.OUT ?? "negative-txs.out.json";
 const out = existsSync(OUT) ? JSON.parse(readFileSync(OUT, "utf8")) : {};
 
 const server = new rpc.Server(RPC);

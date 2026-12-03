@@ -24,4 +24,4 @@ Script: [scripts/mainnet/negative-txs.mjs](../../scripts/mainnet/negative-txs.mj
 
 - One earlier theft attempt ([`010b509d…f1c7`](https://stellar.expert/explorer/public/tx/010b509d5b1fd5455f82830b29611d1dde51297a997cda40781726365d61f1c7)) failed with `invokeHostFunctionResourceLimitExceeded` because the script under-declared read bytes. It is not evidence of the contract check and is listed only for completeness. One earlier deadline transaction was never included in a ledger and cost nothing.
 - Total fees charged: 0.0085 XLM from the deployer account.
-- Matching unit tests run in CI (`contracts/chest`): `deadline_of_31_days_is_rejected_with_error_15`, the funding-cap tests, and the stolen-proof test expecting `InvalidProof`.
+- Matching tests run in CI (`contracts/chest`): `total_funding_above_50_xlm_is_rejected`, `deadline_above_30_days_is_rejected_and_exactly_30_accepted`, and, with the ceremony proof fixture, `real_proof_is_bound_to_the_recipient` (expects `InvalidProof`) and `real_proof_cannot_be_replayed`.
