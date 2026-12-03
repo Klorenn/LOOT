@@ -19,7 +19,8 @@ import { TxPendingError, waitForConfirmation, waitSeconds } from "@/lib/tx-confi
 import { relayLimit } from "@/lib/rate-limit";
 import { relayGate } from "@/lib/relay-gate";
 import { safeUpstreamCode, toSafeError } from "@/lib/safe-error";
-import { relayMaxFee, relayerSecretFor, vetRelayTx } from "@/lib/relay-guard";
+import { checkCreationExposure, relayMaxFee, relayerSecretFor, vetRelayTx } from "@/lib/relay-guard";
+import { blobMarkerStore, createSetGate, gateDenial } from "@/lib/persistent-limit";
 import { decideSponsor, relayerBalance, reserveFee, reserveRegistration } from "@/lib/relay-limits";
 
 type Body = { xdr: string };
@@ -252,8 +253,6 @@ export async function POST(req: NextRequest) {
     const verdict = await vetRelayTx(body.xdr, c, relayerKey);
     if (!verdict.ok) {
       console.warn("passkey/send rejected:", verdict.reason);
-      // exposure soft stop: a capacity problem, not a forbidden request
-      if (verdict.code) return NextResponse.json({ error: verdict.reason, code: verdict.code }, { status: 503, headers: { "retry-after": "300" } });
       return NextResponse.json({ error: `not relayed: ${verdict.reason}` }, { status: 403 });
     }
 
@@ -270,6 +269,23 @@ export async function POST(req: NextRequest) {
       const balance = watch ? await relayerBalance(c, watch) : null;
       const d = decideSponsor({ mainnet: true, balance, registrations: 0, deploy: false });
       if (!d.ok) return NextResponse.json({ error: d.message, code: d.reason }, { status: 503 });
+    }
+    // Mainnet open v2: per-creator limit on relayed create_set (it only bumps the id counter, funds nothing).
+    if (c.IS_MAINNET && verdict.isSet && verdict.creator) {
+      const s = await createSetGate({ store: blobMarkerStore, net: c.net, creator: verdict.creator });
+      if (!s.ok) {
+        await gateRelease();
+        const d = gateDenial(s.reason);
+        return NextResponse.json(d.body, { status: d.status, headers: d.retryAfter ? { "retry-after": d.retryAfter } : undefined });
+      }
+    }
+    // Exposure soft stop. It reads the chain, so it runs only after cheap vetting, the persistent gate and the
+    // relayer balance check: unauthenticated requests cannot drive RPC reads before being rate-limited.
+    const exp = await checkCreationExposure(c, verdict);
+    if (!exp.ok) {
+      await gateRelease();
+      console.warn("passkey/send rejected:", exp.reason);
+      return NextResponse.json({ error: exp.reason, code: exp.code }, { status: 503, headers: { "retry-after": "300" } });
     }
     if (c.IS_MAINNET && deploy) {
       slot = await reserveRegistration(c);

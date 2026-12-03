@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { gateDenial, persistentGate, persistentLimits, recordHit, ipKey, type MarkerStore } from "./persistent-limit";
+import { chestClaimLimit, chestClaimQuota, createSetGate, gateDenial, metaReserveGate, persistentGate, persistentLimits, recordHit, ipKey, type MarkerStore } from "./persistent-limit";
 
 function memStore(opts: { failAfter?: number } = {}): MarkerStore & { keys: Set<string> } {
   const keys = new Set<string>();
@@ -95,5 +95,57 @@ describe("persistentGate", () => {
   });
   it("mainnet defaults are unchanged", () => {
     expect(persistentLimits(true, "claim")).toMatchObject({ globalPerMin: 120, deployPerIpPerDay: 3, deployGlobalPerDay: 60 });
+  });
+});
+
+describe("keyed daily gates (create_set per creator, sponsored claims per chest, meta reserve per IP)", () => {
+  const T = 1_700_000_000_000;
+  const A = "GAKD2FSFFNLBVTUB4JHFYVUUMTKKEEJO2TG77BHV2KCZTDPUB64JU7E2";
+  const B = "GBAYZE36B7N2JDHQXTCFB2ZZTGIQBNBLL5O7NACID5HPZLEIJW5KGNYW";
+  afterEach(() => {
+    delete process.env.RELAY_CREATE_SET_PER_CREATOR_PER_DAY_MAINNET;
+    delete process.env.RELAY_CLAIMS_PER_CHEST_PER_DAY_MAINNET;
+    delete process.env.META_RESERVE_PER_IP_PER_DAY_MAINNET;
+  });
+  it("create_set: per creator per day, other creators and the next day are independent", async () => {
+    process.env.RELAY_CREATE_SET_PER_CREATOR_PER_DAY_MAINNET = "2";
+    const s = memStore();
+    const g = (creator: string, now = T) => createSetGate({ store: s, net: "mainnet", creator, now });
+    expect((await g(A)).ok).toBe(true);
+    expect((await g(A)).ok).toBe(true);
+    expect(await g(A)).toEqual({ ok: false, reason: "set_creator" });
+    expect((await g(B)).ok).toBe(true);
+    expect((await g(A, T + 86_400_000)).ok).toBe(true);
+  });
+  it("create_set default limit is 20 per creator per day", async () => {
+    const s = memStore();
+    for (let i = 0; i < 20; i++) expect((await createSetGate({ store: s, net: "mainnet", creator: A, now: T })).ok).toBe(true);
+    expect((await createSetGate({ store: s, net: "mainnet", creator: A, now: T })).ok).toBe(false);
+  });
+  it("sponsored claims per chest per day: default 100, env-configurable, per chest", async () => {
+    process.env.RELAY_CLAIMS_PER_CHEST_PER_DAY_MAINNET = "3";
+    const s = memStore();
+    const g = (ref: number) => chestClaimQuota({ store: s, net: "mainnet", ref, now: T });
+    for (let i = 0; i < 3; i++) expect((await g(1_000_000_021)).ok).toBe(true);
+    expect(await g(1_000_000_021)).toEqual({ ok: false, reason: "chest_quota" });
+    expect((await g(1_000_000_022)).ok).toBe(true);
+    delete process.env.RELAY_CLAIMS_PER_CHEST_PER_DAY_MAINNET;
+    expect(chestClaimLimit()).toBe(100);
+  });
+  it("meta reserve per IP per day (default 30)", async () => {
+    process.env.META_RESERVE_PER_IP_PER_DAY_MAINNET = "1";
+    const s = memStore();
+    expect((await metaReserveGate({ store: s, net: "mainnet", ip: "1.1.1.1", now: T })).ok).toBe(true);
+    expect(await metaReserveGate({ store: s, net: "mainnet", ip: "1.1.1.1", now: T })).toEqual({ ok: false, reason: "meta_ip" });
+    expect((await metaReserveGate({ store: s, net: "mainnet", ip: "2.2.2.2", now: T })).ok).toBe(true);
+  });
+  it("fail closed when the store errors", async () => {
+    expect(await createSetGate({ store: memStore({ failAfter: 0 }), net: "mainnet", creator: A, now: T })).toEqual({ ok: false, reason: "unavailable" });
+    expect(await chestClaimQuota({ store: memStore({ failAfter: 0 }), net: "mainnet", ref: 5, now: T })).toEqual({ ok: false, reason: "unavailable" });
+  });
+  it("denials map to safe statuses", () => {
+    expect(gateDenial("set_creator")).toMatchObject({ status: 429, body: { code: "set_limit" } });
+    expect(gateDenial("chest_quota")).toMatchObject({ status: 429, body: { code: "chest_claim_quota" } });
+    expect(gateDenial("meta_ip")).toMatchObject({ status: 429, body: { code: "meta_limit" } });
   });
 });
