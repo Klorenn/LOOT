@@ -278,6 +278,41 @@ describe("exposure snapshot reader", () => {
     expect(await r.read(REG, NOW_SEC)).toBe(XLM(6));
   });
 
+  it("holes are capped at a third of the re-read budget so open chests are still refreshed", async () => {
+    const f = fakeChain();
+    f.chests.set(21, f.open(1)); // ids 1..20 are missing (sets), chest 21 is open
+    f.st.next = 22;
+    const e = env();
+    const { r } = make(f, e, { ttlMs: 1000, maxRereadPerRefresh: 9, maxNewPerRefresh: 500 });
+    await r.read(REG, NOW_SEC);
+    e.t.now += 2000;
+    f.st.reads.length = 0;
+    await r.read(REG, NOW_SEC);
+    await e.flush();
+    expect(f.st.reads.filter((i) => i <= 20).length).toBeLessThanOrEqual(3);
+    expect(f.st.reads).toContain(21);
+  });
+
+  it("a failed background refresh backs off briefly (no retry on every request)", async () => {
+    const f = fakeChain();
+    f.chests.set(1, f.open(1));
+    f.st.next = 2;
+    const e = env();
+    const { r } = make(f, e, { ttlMs: 1000, refreshGapMs: 10_000 });
+    await r.read(REG, NOW_SEC);
+    f.chests.set(1, "error"); // every refresh now fails while re-reading chest 1
+    e.t.now += 2000;
+    await r.read(REG, NOW_SEC);
+    expect(e.jobs.length).toBe(1);
+    await e.flush();
+    e.t.now += 2000;
+    await r.read(REG, NOW_SEC);
+    expect(e.jobs.length).toBe(0); // inside the backoff
+    e.t.now += 10_000;
+    await r.read(REG, NOW_SEC);
+    expect(e.jobs.length).toBe(1);
+  });
+
   it("concurrent refreshes share one scan", async () => {
     const f = fakeChain();
     f.chests.set(1, f.open(10));
@@ -323,33 +358,46 @@ describe("pending creations (approved but not on the snapshot yet)", () => {
     await e.flush();
     expect(await r.read(REG, NOW_SEC)).toBe(XLM(300));
   });
-  it("an approved creation is not double counted once the chest shows up (matched by funding)", async () => {
+  const FP = "ab".repeat(32);
+  it("an approved creation is not double counted once the chest shows up (matched by fingerprint)", async () => {
     const f = fakeChain();
     f.st.next = 1;
     const e = env();
     const { r } = make(f, e, { ttlMs: 60_000 });
     await r.read(REG, NOW_SEC);
-    await r.notePending(REG, XLM(300));
-    f.chests.set(1, f.open(300));
+    await r.notePending(REG, XLM(300), FP);
+    f.chests.set(1, f.open(300, 1, 0, { fingerprintHex: FP }));
     f.st.next = 2;
     e.t.now += 1_000;
     expect(await r.read(REG, NOW_SEC)).toBe(XLM(300)); // inline read finds it and consumes the pending entry
     await e.flush();
     expect(await r.read(REG, NOW_SEC)).toBe(XLM(300));
   });
-  it("a pending entry with a different funding is kept (conservative)", async () => {
+  it("a chest with the SAME funding but another fingerprint does not consume the pending entry", async () => {
+    const f = fakeChain();
+    f.st.next = 1;
+    const { r } = make(f, env(), { ttlMs: 60_000 });
+    await r.read(REG, NOW_SEC);
+    await r.notePending(REG, XLM(300), FP);
+    f.chests.set(1, f.open(300, 1, 0, { fingerprintHex: "cd".repeat(32) })); // someone else's chest
+    f.st.next = 2;
+    expect(await r.read(REG, NOW_SEC)).toBe(XLM(600));
+  });
+  it("without a fingerprint the pending entry is kept (conservative)", async () => {
     const f = fakeChain();
     f.st.next = 1;
     const { r } = make(f, env(), { ttlMs: 60_000 });
     await r.read(REG, NOW_SEC);
     await r.notePending(REG, XLM(300));
-    f.chests.set(1, f.open(20));
+    f.chests.set(1, f.open(300));
     f.st.next = 2;
-    expect(await r.read(REG, NOW_SEC)).toBe(XLM(320));
+    expect(await r.read(REG, NOW_SEC)).toBe(XLM(600));
   });
   it("pending file names round-trip (the amount lives in the name, so listing needs no reads)", () => {
-    const p = pendingPath(REG, 1_700_000_000_000, XLM(300), "abc");
-    expect(parsePendingPath(p)).toEqual({ at: 1_700_000_000_000, funding: XLM(300), key: "abc" });
+    const p = pendingPath(REG, 1_700_000_000_000, XLM(300), "ab".repeat(32), "abc");
+    expect(parsePendingPath(p)).toEqual({ at: 1_700_000_000_000, funding: XLM(300), fingerprintHex: "ab".repeat(32), key: "abc" });
+    const noFp = pendingPath(REG, 1_700_000_000_000, XLM(300), undefined, "abc");
+    expect(parsePendingPath(noFp)).toEqual({ at: 1_700_000_000_000, funding: XLM(300), fingerprintHex: undefined, key: "abc" });
     expect(parsePendingPath("relay/exposure/CREG/pending/garbage.json")).toBeNull();
   });
 });

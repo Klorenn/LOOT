@@ -15,7 +15,7 @@ export function exposureLimitStroops(): bigint {
   return BigInt(Math.round(xlm * 1e7));
 }
 
-export type ChestLite = { prize: bigint; maxClaims: number; claims: number; deadline: number; closed: boolean };
+export type ChestLite = { prize: bigint; maxClaims: number; claims: number; deadline: number; closed: boolean; fingerprintHex?: string };
 
 export type ExposureDeps = {
   readNextId: (registryId: string) => Promise<number>;
@@ -56,7 +56,7 @@ export type Stored = {
   matched?: string[];
 };
 
-export type PendingEntry = { at: number; funding: bigint; key: string };
+export type PendingEntry = { at: number; funding: bigint; key: string; fingerprintHex?: string };
 
 export interface ExposureStore {
   load(registryId: string): Promise<Stored | null>;
@@ -86,12 +86,11 @@ export function memoryExposureStore(): ExposureStore {
 }
 
 /** The amount and time live in the file name, so listing the pending entries needs no per-file read. */
-export const pendingPath = (registryId: string, at: number, funding: bigint, rand: string) =>
-  `relay/exposure/${registryId}/pending/${at}-${funding}-${rand}.json`;
+export const pendingPath = (registryId: string, at: number, funding: bigint, fingerprintHex: string | undefined, rand: string) =>
+  `relay/exposure/${registryId}/pending/${at}-${funding}-${fingerprintHex ?? "x"}-${rand}.json`;
 export function parsePendingPath(path: string): PendingEntry | null {
-  const m = /\/pending\/(\d+)-(\d+)-[0-9a-f]+\.json$/.exec(path);
-  const k = /-([0-9a-f]+)\.json$/.exec(path);
-  return m && k ? { at: Number(m[1]), funding: BigInt(m[2]), key: k[1] } : null;
+  const m = /\/pending\/(\d+)-(\d+)-([0-9a-f]{64}|x)-([0-9a-f]+)\.json$/.exec(path);
+  return m ? { at: Number(m[1]), funding: BigInt(m[2]), fingerprintHex: m[3] === "x" ? undefined : m[3], key: m[4] } : null;
 }
 
 const blobToken = () => process.env.LOOT_READ_WRITE_TOKEN || process.env.BLOB_READ_WRITE_TOKEN;
@@ -119,7 +118,7 @@ export const blobExposureStore: ExposureStore = {
     await put(snapKey(r), JSON.stringify(s), { access: "private", addRandomSuffix: false, allowOverwrite: true, contentType: "application/json", ...auth() });
   },
   async addPending(r, p) {
-    const res = await put(pendingPath(r, p.at, p.funding, randomBytes(6).toString("hex")), "{}", {
+    const res = await put(pendingPath(r, p.at, p.funding, p.fingerprintHex, randomBytes(6).toString("hex")), "{}", {
       access: "private",
       addRandomSuffix: false,
       contentType: "application/json",
@@ -197,6 +196,7 @@ export function createExposureReader(
   const PENDING_RECONCILE_MS = 90_000;
   const PENDING_MAX_MS = 600_000;
   const inflight = new Map<string, Promise<Stored>>();
+  const failedAt = new Map<string, number>();
 
   const readMany = async (ids: number[], tolerant = false): Promise<Array<[number, Read]>> => {
     const out: Array<[number, Read]> = [];
@@ -223,17 +223,20 @@ export function createExposureReader(
     if (isOpen(c)) open[String(id)] = { prize: c.prize.toString(), maxClaims: c.maxClaims, claims: c.claims, deadline: c.deadline, seen: seq };
     else delete open[String(id)];
   };
-  /** Newly discovered open chests consume a pending entry with the same funding (it carried that funding already). */
-  const absorb = (snap: Stored, fundings: bigint[], pending: PendingEntry[], t: number) => {
+  /**
+   * A newly discovered chest consumes the pending entry with the same FINGERPRINT (it carried its funding already).
+   * Without a fingerprint on either side nothing is matched: the pending entry keeps counting until a refresh reconciles it.
+   */
+  const absorb = (snap: Stored, found: Array<string | undefined>, pending: PendingEntry[], t: number) => {
     const matched = new Set(snap.matched ?? []);
-    for (const f of fundings) {
-      const p = pending.find((x) => !matched.has(x.key) && x.funding === f && x.at <= t);
+    for (const fp of found) {
+      if (!fp) continue;
+      const p = pending.find((x) => !matched.has(x.key) && x.fingerprintHex === fp && x.at <= t);
       if (p) matched.add(p.key);
     }
     const live = new Set(pending.map((x) => x.key));
     snap.matched = [...matched].filter((k) => live.has(k));
   };
-  const fundingOf = (c: ChestLite) => c.prize * BigInt(c.maxClaims);
 
   const refreshNow = async (registryId: string): Promise<Stored> => {
     const prev = (await store.load(registryId)) ?? { next: 1, open: {}, holes: {}, seq: 0, updatedAt: 0 };
@@ -248,8 +251,10 @@ export function createExposureReader(
     const openIds = Object.entries(open)
       .sort((a, b) => a[1].seen - b[1].seen || Number(a[0]) - Number(b[0]))
       .map(([id]) => Number(id));
-    const found: bigint[] = [];
-    for (const [id, r] of await readMany([...holeIds, ...openIds].slice(0, maxReread))) {
+    const found: Array<string | undefined> = [];
+    // holes are capped at a third of the budget so a create_set flood cannot starve the re-read of open chests
+    const holeCap = Math.max(1, Math.floor(maxReread / 3));
+    for (const [id, r] of await readMany([...holeIds.slice(0, holeCap), ...openIds].slice(0, maxReread))) {
       if (r === "missing") {
         // re-read AFTER the window and still missing: it really is a set. Before that it stays a hole.
         if (String(id) in holes && t - holes[String(id)] >= holeWindowMs) delete holes[String(id)];
@@ -260,7 +265,7 @@ export function createExposureReader(
       if (r === "archived" || r === "error") delete open[String(id)];
       else {
         keep(open, id, r, seq);
-        if (wasHole && isOpen(r)) found.push(fundingOf(r));
+        if (wasHole && isOpen(r)) found.push(r.fingerprintHex);
       }
     }
 
@@ -271,7 +276,7 @@ export function createExposureReader(
       if (r === "missing") holes[String(id)] = t;
       else if (r !== "archived" && r !== "error") {
         keep(open, id, r, seq);
-        if (isOpen(r)) found.push(fundingOf(r));
+        if (isOpen(r)) found.push(r.fingerprintHex);
       }
     }
 
@@ -294,6 +299,7 @@ export function createExposureReader(
     try {
       for (let i = 0; i < 20; i++) if ((await refresh(registryId)).updatedAt !== 0) return;
     } catch (e) {
+      failedAt.set(registryId, now()); // short in-memory backoff: do not retry on every request while it keeps failing
       console.error("exposure refresh failed", (e as Error)?.message);
     }
   };
@@ -316,7 +322,7 @@ export function createExposureReader(
         // few new ids: read them now so they are counted exactly (and persist the result for every instance)
         const ids = Array.from({ length: unread }, (_, i) => snap!.next + i);
         const local: Stored = { ...snap, open: { ...snap.open }, holes: { ...snap.holes } };
-        const found: bigint[] = [];
+        const found: Array<string | undefined> = [];
         let advance = snap.next;
         let stillContiguous = true;
         let failed = 0;
@@ -329,7 +335,7 @@ export function createExposureReader(
           if (r === "missing") local.holes[String(id)] = t;
           else if (r !== "archived") {
             keep(local.open, id, r, local.seq);
-            if (isOpen(r)) found.push(fundingOf(r));
+            if (isOpen(r)) found.push(r.fingerprintHex);
           }
           if (stillContiguous) advance = id + 1;
         }
@@ -342,7 +348,8 @@ export function createExposureReader(
 
       const stale = snap.updatedAt === 0 || t - snap.updatedAt >= ttlMs;
       const debounced = hadUnseen && t - (snap.refreshedAt ?? 0) >= refreshGapMs;
-      if (stale || debounced) schedule(() => catchUp(registryId));
+      const backingOff = t - (failedAt.get(registryId) ?? 0) < refreshGapMs;
+      if ((stale || debounced) && !backingOff) schedule(() => catchUp(registryId));
 
       const chests = Object.values(snap.open).map((c) => ({ prize: BigInt(c.prize), maxClaims: c.maxClaims, claims: c.claims, deadline: c.deadline, closed: false }));
       let total = openExposureStroops(chests, nowSec);
@@ -354,8 +361,8 @@ export function createExposureReader(
       return total + BigInt(unread) * unseenStroops;
     },
     /** Record an approved creation so checks inside the TTL window see it. `release` when the relayed tx fails. */
-    notePending(registryId: string, funding: bigint) {
-      return store.addPending(registryId, { at: now(), funding });
+    notePending(registryId: string, funding: bigint, fingerprintHex?: string) {
+      return store.addPending(registryId, { at: now(), funding, fingerprintHex });
     },
   };
 }

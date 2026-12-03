@@ -62,7 +62,7 @@ const exposure = (read: () => Promise<bigint>) => ({ limitStroops: LIMIT, read }
 describe("relay verdict: only v2 creations carry funding (exposure applies to v2 only)", () => {
   it("v2 create_chest: funding = prize x claims, creator reported", async () => {
     const r = await checkRelayable(createTx(REG2, 10, 5), PASS, policy());
-    expect(r).toMatchObject({ ok: true, fundingStroops: XLM(50), creator: stranger });
+    expect(r).toMatchObject({ ok: true, fundingStroops: XLM(50), creator: stranger, fingerprintHex: "01".repeat(32) });
   });
   it("v1 create_chest: no funding, so no exposure check", async () => {
     const r = await checkRelayable(createTx(REG1, 1, 5), PASS, policy({ allow: { ids: [], creators: [stranger] } }));

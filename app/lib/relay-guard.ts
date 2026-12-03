@@ -31,7 +31,7 @@ export async function checkCreationExposure(
   if (!r.ok) return r;
   // record the approval so checks inside the snapshot TTL see it (reconciled by the next refresh); released if the relayed tx fails
   try {
-    return { ok: true, release: (await v2Exposure.notePending(reg, v.fundingStroops)).release };
+    return { ok: true, release: (await v2Exposure.notePending(reg, v.fundingStroops, v.fingerprintHex)).release };
   } catch {
     return { ok: false, reason: "open exposure cannot be recorded right now, try again later", code: "exposure_unavailable" };
   }

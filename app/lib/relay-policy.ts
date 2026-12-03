@@ -57,6 +57,8 @@ export type RelayVerdict =
       isSet?: boolean;
       /** Registry v2 chest creations only: stroops the new chest locks (prize x claims). The exposure soft stop uses it. */
       fundingStroops?: bigint;
+      /** Same creations: the chest fingerprint (hex), used to match the pending exposure entry to the chest once it is on chain. */
+      fingerprintHex?: string;
     }
   | { ok: false; reason: string; code?: "exposure_limit" | "exposure_unavailable" };
 
@@ -168,8 +170,10 @@ export async function checkRelayable(xdrB64: string, passphrase: string, p: Rela
       if (!creator || !authorizers(auth).has(creator)) return no(`${method} must be authorized by its creator`);
       if (args.length !== 6 + o) return no(`${method}: unexpected arguments`);
       if (p.allow && !(isV2 && p.openV2) && !p.allow.creators.includes(creator)) return no(`${method}: creator is not approved on mainnet`);
-      let token: string, prize: bigint, claims: number, deadline: bigint;
+      let token: string, prize: bigint, claims: number, deadline: bigint, fingerprintHex: string | undefined;
       try {
+        const fp = scValToNative(args[1 + o]) as unknown;
+        fingerprintHex = fp instanceof Uint8Array && fp.length === 32 ? Buffer.from(fp).toString("hex") : undefined;
         token = scAddress(args[2 + o]) ?? "";
         prize = BigInt(scValToNative(args[3 + o]) as bigint);
         claims = Number(scValToNative(args[4 + o]));
@@ -190,7 +194,7 @@ export async function checkRelayable(xdrB64: string, passphrase: string, p: Rela
         kind: "create_chest",
         resourceFee,
         creator,
-        ...(isV2 ? { fundingStroops: prize * BigInt(claims) } : {}),
+        ...(isV2 ? { fundingStroops: prize * BigInt(claims), fingerprintHex } : {}),
       };
     }
     if (method === "claim" || method === "close_chest") {
