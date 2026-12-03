@@ -6,9 +6,10 @@ import path from "node:path";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const demoDir = path.resolve(here, "../../../examples/widget-demo");
-const bundle = path.resolve(here, "../../../app/public/widget/v1.js");
-export const HOST_PORT = 4173;
-export const LOOT_PORT = 4174;
+// built by `npm run pree2e` (scripts/bundle.mjs) from src, so the e2e always tests the current source
+const bundle = path.resolve(here, "../dist/v1.js");
+const HOST_PORT = Number(process.env.E2E_HOST_PORT ?? 47173);
+const LOOT_PORT = Number(process.env.E2E_LOOT_PORT ?? 47174);
 
 const chest = {
   question: "What has keys but opens no locks?",

@@ -23,15 +23,14 @@ Open the page with no query string. It loads `https://www.findloot.xyz/widget/v1
 
 | Browser | Card renders | Popup opens | `cancelled` on close | `claimed` result |
 | --- | --- | --- | --- | --- |
-| Chrome desktop (Chromium, headless) | yes | yes | yes | not run (passkey) |
 | Chrome desktop (macOS, Freighter) | yes | yes | not run | yes, mainnet chest 1, tx [`1c03afb2…7789`](https://stellar.expert/explorer/public/tx/1c03afb271b34f3222cd7623dd2a3aa1b791b1d140e92abe74e617d3b2817789) (2026-12-03) |
 | Safari desktop (real Safari) | not run | not run | not run | not run |
 | WebKit headless (Playwright webkit-2140, 2026-12-03) | yes | yes | yes | not run |
 | iOS Safari | pending simulator run | pending simulator run | pending simulator run | not run |
 | Firefox 135.0 headless (Playwright firefox-1475, 2026-12-03) | yes | yes | yes | not run |
-| Chromium headless (Playwright 1.51.1 chromium-1161, 2026-12-03) | yes | yes | yes | not run |
+| Chromium headless (Playwright 1.51.1 chromium-1161, 2026-12-03) | yes | yes | yes | not run (passkey) |
 
-The headless rows run `packages/widget/e2e/widget.spec.ts` against a local stub Loot (`npm run e2e` in `packages/widget`). Playwright WebKit is not Safari: it shares the engine but not Safari's popup blocker, ITP or iOS behaviour, so real Safari and iOS Safari stay unverified. No widget code change was needed for WebKit or Firefox.
+The headless rows are now checked by CI (`widget-e2e` job in `.github/workflows/ci.yml`). They run `packages/widget/e2e/widget.spec.ts` against a local stub Loot (`npm run e2e` in `packages/widget`). Playwright WebKit is not Safari: it shares the engine but not Safari's popup blocker, ITP or iOS behaviour, so real Safari and iOS Safari stay unverified. No widget code change was needed for WebKit or Firefox.
 
 ## Hosted demo (testnet)
 

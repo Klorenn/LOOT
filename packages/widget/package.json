@@ -40,7 +40,8 @@
     "prepublishOnly": "npm run build",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "pree2e": "node scripts/bundle.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.51.1",

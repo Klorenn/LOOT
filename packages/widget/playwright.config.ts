@@ -5,11 +5,12 @@ export default defineConfig({
   testDir: "e2e",
   timeout: 30_000,
   reporter: "list",
-  use: { baseURL: "http://127.0.0.1:4173" },
+  use: { baseURL: "http://127.0.0.1:47173" },
   webServer: {
     command: "node e2e/stub-server.mjs",
-    url: "http://127.0.0.1:4173",
-    reuseExistingServer: true,
+    // both stub origins must be up (the widget script and chest API come from the second one)
+    url: "http://127.0.0.1:47174/widget/v1.js",
+    reuseExistingServer: !process.env.CI,
   },
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },

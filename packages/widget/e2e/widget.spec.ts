@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-const LOOT = "http://127.0.0.1:4174";
+const LOOT = "http://127.0.0.1:47174";
 const page_url = `/?origin=${encodeURIComponent(LOOT)}&chest=6&network=testnet`;
 
 test("card renders", async ({ page }) => {
