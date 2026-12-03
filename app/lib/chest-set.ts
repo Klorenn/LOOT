@@ -164,7 +164,8 @@ export function groupSetRows<R extends SetRow>(rows: readonly R[]): ExploreItem<
     if (item.kind !== "set") continue;
     item.rows.sort((a, b) => (a.set?.index ?? 0) - (b.set?.index ?? 0));
     item.openCount = item.rows.filter((r) => r.status === "open").length;
-    item.status = item.openCount > 0 ? "open" : item.rows.every((r) => r.status === "claimed") ? "claimed" : "expired";
+    const done = item.rows.every((r) => r.status === "claimed" || r.status === "closed");
+    item.status = item.openCount > 0 ? "open" : done ? (item.rows.some((r) => r.status === "closed") ? "closed" : "claimed") : "expired";
     const sameToken = item.rows.every((r) => r.token === item.token);
     item.totalStroops = sameToken ? item.rows.reduce((a, r) => a + BigInt(r.prizeStroops), BigInt(0)).toString() : null;
   }

@@ -13,7 +13,7 @@ export type StatusInput = {
 };
 
 /** closed wins (funds already refunded); then sold out; then past deadline (unclaimed prize still held until close_chest). */
-export function statusOf(c: StatusInput, nowSec = Math.floor(Date.now() / 1000)): ChestStatus {
+export function statusOf(c: Omit<StatusInput, "prize">, nowSec = Math.floor(Date.now() / 1000)): ChestStatus {
   if (c.closed) return "closed";
   if (c.claims >= c.maxClaims) return "claimed";
   if (c.deadline && c.deadline < nowSec) return "expired";
@@ -24,4 +24,21 @@ export function statusOf(c: StatusInput, nowSec = Math.floor(Date.now() / 1000))
 export function escrowOf(c: StatusInput): bigint {
   if (c.closed) return BigInt(0);
   return c.prize * BigInt(Math.max(0, c.maxClaims - c.claims));
+}
+
+/** Chest page: status from the API meta (deadline in unix seconds, counters may be absent). */
+export function metaStatus(
+  m: { closed?: boolean; claims?: number; maxClaims?: number; deadline?: number },
+  nowSec = Math.floor(Date.now() / 1000),
+): ChestStatus {
+  return statusOf(
+    {
+      closed: m.closed === true,
+      claims: m.claims ?? 0,
+      // no known max: never "sold out"
+      maxClaims: m.maxClaims ? m.maxClaims : Number.POSITIVE_INFINITY,
+      deadline: m.deadline ?? 0,
+    },
+    nowSec,
+  );
 }

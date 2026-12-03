@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { escrowOf, statusOf, type StatusInput } from "./listing-status";
+import { escrowOf, metaStatus, statusOf, type StatusInput } from "./listing-status";
 
 const NOW = 1_800_000_000;
 const base = (o: Partial<StatusInput> = {}): StatusInput => ({
@@ -12,7 +12,7 @@ const base = (o: Partial<StatusInput> = {}): StatusInput => ({
 });
 
 // v1 and v2 chests are both read into the same OnChainChest shape (lib/chain.ts), so one table covers both.
-describe.each([1, 2])("status and escrow (registry v%i shape)", () => {
+describe("status and escrow", () => {
   it("open: before deadline, claims left", () => {
     const c = base({ claims: 5 });
     expect(statusOf(c, NOW)).toBe("open");
@@ -46,4 +46,14 @@ describe.each([1, 2])("status and escrow (registry v%i shape)", () => {
     expect(statusOf(c, NOW)).toBe("closed");
     expect(escrowOf(c)).toBe(BigInt(0));
   });
+});
+
+describe("metaStatus (chest page, deadline in unix seconds)", () => {
+  const m = (o: object = {}) => ({ claims: 0, maxClaims: 3, deadline: NOW + 1000, ...o });
+  it("open", () => expect(metaStatus(m(), NOW)).toBe("open"));
+  it("expired", () => expect(metaStatus(m({ claims: 1, deadline: NOW - 1 }), NOW)).toBe("expired"));
+  it("sold out", () => expect(metaStatus(m({ claims: 3 }), NOW)).toBe("claimed"));
+  it("closed wins over expired", () => expect(metaStatus(m({ closed: true, deadline: NOW - 1 }), NOW)).toBe("closed"));
+  it("sold out wins over expired", () => expect(metaStatus(m({ claims: 3, deadline: NOW - 1 }), NOW)).toBe("claimed"));
+  it("missing counters are open", () => expect(metaStatus({}, NOW)).toBe("open"));
 });
