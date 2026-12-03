@@ -53,18 +53,13 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/bin/cargo-scout-audit
-            ~/.cargo/bin/cargo-dylint
-            ~/.cargo/bin/dylint-link
-          key: scout-${{ env.SCOUT_VERSION }}-${{ runner.os }}
+      # No binary cache: with cached binaries Scout failed to build its detector library (the nightly
+      # toolchain and components it needs are set up while installing, not stored in ~/.cargo/bin).
       - name: Install Scout
         run: |
-          command -v cargo-scout-audit || cargo install cargo-scout-audit --version "$SCOUT_VERSION" --locked
-          command -v cargo-dylint || cargo install cargo-dylint --locked
-          command -v dylint-link || cargo install dylint-link --locked
+          cargo install cargo-scout-audit --version "$SCOUT_VERSION" --locked
+          cargo install cargo-dylint --locked
+          cargo install dylint-link --locked
       # dylint_internal 4.1.2 clones rust-clippy at "master", which no longer exists ("main" now), so the
       # dylint_driver build script aborts (CoinFabrik/scout-audit#350). Patch it via cargo config so the
       # driver that Scout builds at runtime uses a copy pointing at "main".
