@@ -92,7 +92,7 @@ describe("exposure snapshot reader", () => {
     expect(f.st.reads).toEqual([]);
   });
 
-  it("stale stored snapshot: answers at once from it (+ unseen ids counted at 50 XLM each) and refreshes in the background", async () => {
+  it("stale stored snapshot: the few unseen ids are read inline (exact, persisted) and a refresh runs in the background", async () => {
     const f = fakeChain();
     f.chests.set(1, f.open(10));
     f.st.next = 2;
@@ -104,13 +104,45 @@ describe("exposure snapshot reader", () => {
     f.st.next = 4;
     e.t.now += 61_000;
     f.st.reads.length = 0;
-    expect(await r.read(REG, NOW_SEC)).toBe(XLM(10) + XLM(50) * BigInt(2)); // conservative: unseen x 50 XLM, no reads
-    expect(f.st.reads).toEqual([]);
+    expect(await r.read(REG, NOW_SEC)).toBe(XLM(15)); // exact: no 50 XLM penalty for ids that were read
+    expect(f.st.reads.sort()).toEqual([2, 3]); // only the unseen ids, inline
+    expect((await store.load(REG))?.next).toBe(4); // persisted for every instance
     expect(e.jobs.length).toBe(1);
     await e.flush();
-    expect(f.st.reads.sort()).toEqual([1, 2, 3]); // open chest 1 re-read + the two new ids
-    expect(await r.read(REG, NOW_SEC)).toBe(XLM(15));
-    expect((await store.load(REG))?.next).toBe(4);
+    expect(f.st.reads.filter((x) => x === 1).length).toBe(1); // the background refresh re-reads open chest 1
+  });
+
+  it("inline read: ids that cannot be read right now stay counted at 50 XLM, the rest are exact", async () => {
+    const f = fakeChain();
+    f.st.next = 1;
+    const e = env();
+    const { r } = make(f, e, { ttlMs: 60_000 });
+    await r.read(REG, NOW_SEC);
+    f.chests.set(1, f.open(5));
+    f.chests.set(2, "error");
+    f.chests.set(3, f.open(2));
+    f.st.next = 4;
+    expect(await r.read(REG, NOW_SEC)).toBe(XLM(5) + XLM(2) + XLM(50));
+  });
+
+  it("a fresh snapshot with unseen ids schedules a debounced background refresh (not only on TTL expiry)", async () => {
+    const f = fakeChain();
+    f.st.next = 1;
+    const e = env();
+    const { r } = make(f, e, { ttlMs: 60_000, refreshGapMs: 10_000 });
+    await r.read(REG, NOW_SEC);
+    f.chests.set(1, f.open(3));
+    f.st.next = 2;
+    e.t.now += 11_000; // well inside the TTL, past the gap
+    await r.read(REG, NOW_SEC);
+    expect(e.jobs.length).toBe(1);
+    await e.flush();
+    // another new id right away: inside the gap, no second refresh
+    f.chests.set(2, f.open(3));
+    f.st.next = 3;
+    e.t.now += 2_000;
+    expect(await r.read(REG, NOW_SEC)).toBe(XLM(6));
+    expect(e.jobs.length).toBe(0);
   });
 
   it("hidden-funds guard: many unseen ids count at 50 XLM each until they are read", async () => {
@@ -126,15 +158,14 @@ describe("exposure snapshot reader", () => {
 
   it("many new ids on a missing snapshot: bounded synchronous work, rest counted conservatively, then caught up in background", async () => {
     const f = fakeChain();
-    for (let i = 1; i <= 25; i++) f.chests.set(i, f.open(1));
-    f.st.next = 26;
+    for (let i = 1; i <= 40; i++) f.chests.set(i, f.open(1));
+    f.st.next = 41;
     const e = env();
     const { r } = make(f, e, { maxNewPerRefresh: 10 });
-    expect(await r.read(REG, NOW_SEC)).toBe(XLM(10) + XLM(50) * BigInt(15));
+    expect(await r.read(REG, NOW_SEC)).toBe(XLM(10) + XLM(50) * BigInt(30)); // 30 unseen > the inline limit
     expect(f.st.reads.length).toBe(10);
     await e.flush();
-    await e.flush();
-    expect(await r.read(REG, NOW_SEC)).toBe(XLM(25));
+    expect(await r.read(REG, NOW_SEC)).toBe(XLM(40));
   });
 
   it("LAGGING RPC: an id that reads ChestNotFound is re-read for a while (not a set hole forever)", async () => {
@@ -149,6 +180,20 @@ describe("exposure snapshot reader", () => {
     await r.read(REG, NOW_SEC);
     await e.flush();
     expect(await r.read(REG, NOW_SEC)).toBe(XLM(17));
+  });
+
+  it("a hole is only dropped after a re-read AFTER the window still says missing (a quiet period does not lose the chest)", async () => {
+    const f = fakeChain();
+    f.chests.set(1, f.open(10));
+    f.st.next = 3; // id 2: lagging node
+    const e = env();
+    const { r } = make(f, e, { ttlMs: 60_000, holeWindowMs: 600_000 });
+    expect(await r.read(REG, NOW_SEC)).toBe(XLM(10));
+    f.chests.set(2, f.open(40));
+    e.t.now += 20 * 60_000; // nobody used the relayer for 20 minutes
+    await r.read(REG, NOW_SEC);
+    await e.flush();
+    expect(await r.read(REG, NOW_SEC)).toBe(XLM(50));
   });
 
   it("a real set hole stops being re-read once the window has passed", async () => {
@@ -278,9 +323,33 @@ describe("pending creations (approved but not on the snapshot yet)", () => {
     await e.flush();
     expect(await r.read(REG, NOW_SEC)).toBe(XLM(300));
   });
+  it("an approved creation is not double counted once the chest shows up (matched by funding)", async () => {
+    const f = fakeChain();
+    f.st.next = 1;
+    const e = env();
+    const { r } = make(f, e, { ttlMs: 60_000 });
+    await r.read(REG, NOW_SEC);
+    await r.notePending(REG, XLM(300));
+    f.chests.set(1, f.open(300));
+    f.st.next = 2;
+    e.t.now += 1_000;
+    expect(await r.read(REG, NOW_SEC)).toBe(XLM(300)); // inline read finds it and consumes the pending entry
+    await e.flush();
+    expect(await r.read(REG, NOW_SEC)).toBe(XLM(300));
+  });
+  it("a pending entry with a different funding is kept (conservative)", async () => {
+    const f = fakeChain();
+    f.st.next = 1;
+    const { r } = make(f, env(), { ttlMs: 60_000 });
+    await r.read(REG, NOW_SEC);
+    await r.notePending(REG, XLM(300));
+    f.chests.set(1, f.open(20));
+    f.st.next = 2;
+    expect(await r.read(REG, NOW_SEC)).toBe(XLM(320));
+  });
   it("pending file names round-trip (the amount lives in the name, so listing needs no reads)", () => {
     const p = pendingPath(REG, 1_700_000_000_000, XLM(300), "abc");
-    expect(parsePendingPath(p)).toEqual({ at: 1_700_000_000_000, funding: XLM(300) });
+    expect(parsePendingPath(p)).toEqual({ at: 1_700_000_000_000, funding: XLM(300), key: "abc" });
     expect(parsePendingPath("relay/exposure/CREG/pending/garbage.json")).toBeNull();
   });
 });
