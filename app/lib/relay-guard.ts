@@ -3,7 +3,7 @@ import { checkExposure, checkRelayable, type RelayVerdict } from "./relay-policy
 import { openV2 } from "./testnet-features";
 import { readChest } from "./chain";
 import { relayMaxFee } from "./relay-fee-cap";
-import { exposureLimitStroops, readV2Exposure } from "./exposure";
+import { exposureLimitStroops, v2Exposure } from "./exposure";
 
 // Per-kind fee caps live in ./relay-fee-cap (both networks); re-exported for the routes.
 export { relayMaxFee };
@@ -20,9 +20,21 @@ const limitsFrom = (caps: { maxPrizePerPlaceXlm: number; maxTotalPrizeXlm: numbe
  * Soft stop on open funds for a vetted creation. Called by the route AFTER the persistent gate and the relayer balance
  * check (it reads the chain). Only relayed registry v2 creations on mainnet carry `fundingStroops`.
  */
-export async function checkCreationExposure(c: NetConfig, v: RelayVerdict) {
-  if (!c.IS_MAINNET || !c.REGISTRY_V2.chest || !v.ok || v.fundingStroops === undefined) return { ok: true as const };
-  return checkExposure(v.fundingStroops, { limitStroops: exposureLimitStroops(), read: () => readV2Exposure(c.REGISTRY_V2.chest) });
+export async function checkCreationExposure(
+  c: NetConfig,
+  v: RelayVerdict,
+): Promise<{ ok: true; release: () => Promise<void> } | { ok: false; reason: string; code: "exposure_limit" | "exposure_unavailable" }> {
+  const none = { ok: true as const, release: async () => undefined };
+  if (!openV2(c) || !v.ok || v.fundingStroops === undefined) return none;
+  const reg = c.REGISTRY_V2.chest;
+  const r = await checkExposure(v.fundingStroops, { limitStroops: exposureLimitStroops(), read: () => v2Exposure.read(reg) });
+  if (!r.ok) return r;
+  // record the approval so checks inside the snapshot TTL see it (reconciled by the next refresh); released if the relayed tx fails
+  try {
+    return { ok: true, release: (await v2Exposure.notePending(reg, v.fundingStroops)).release };
+  } catch {
+    return { ok: false, reason: "open exposure cannot be recorded right now, try again later", code: "exposure_unavailable" };
+  }
 }
 
 /** Valida la tx contra la política de la red (contratos, argumentos, cofres) y el tope de fee declarada. */

@@ -268,7 +268,10 @@ export async function POST(req: NextRequest) {
       const watch = relayerKey ?? process.env.RELAYER_ACCOUNT_MAINNET;
       const balance = watch ? await relayerBalance(c, watch) : null;
       const d = decideSponsor({ mainnet: true, balance, registrations: 0, deploy: false });
-      if (!d.ok) return NextResponse.json({ error: d.message, code: d.reason }, { status: 503 });
+      if (!d.ok) {
+        await gateRelease();
+        return NextResponse.json({ error: d.message, code: d.reason }, { status: 503 });
+      }
     }
     // Mainnet open v2: per-creator limit on relayed create_set (it only bumps the id counter, funds nothing).
     if (c.IS_MAINNET && verdict.isSet && verdict.creator) {
@@ -278,6 +281,12 @@ export async function POST(req: NextRequest) {
         const d = gateDenial(s.reason);
         return NextResponse.json(d.body, { status: d.status, headers: d.retryAfter ? { "retry-after": d.retryAfter } : undefined });
       }
+      // every later failure path calls gateRelease(): it now also gives the create_set slot back
+      const prevRelease = gateRelease;
+      gateRelease = async () => {
+        await prevRelease();
+        await s.release();
+      };
     }
     // Exposure soft stop. It reads the chain, so it runs only after cheap vetting, the persistent gate and the
     // relayer balance check: unauthenticated requests cannot drive RPC reads before being rate-limited.
@@ -287,9 +296,18 @@ export async function POST(req: NextRequest) {
       console.warn("passkey/send rejected:", exp.reason);
       return NextResponse.json({ error: exp.reason, code: exp.code }, { status: 503, headers: { "retry-after": "300" } });
     }
+    {
+      // the approved creation counts as pending exposure; it is dropped again if the relayed tx fails (gateRelease)
+      const prevRelease = gateRelease;
+      gateRelease = async () => {
+        await prevRelease();
+        await exp.release();
+      };
+    }
     if (c.IS_MAINNET && deploy) {
       slot = await reserveRegistration(c);
       if (!slot) {
+        await gateRelease();
         const d = decideSponsor({ mainnet: true, balance: BigInt(1e12), registrations: 1e9, deploy: true });
         return NextResponse.json({ error: d.ok ? "limit reached" : d.message, code: "registrations_full" }, { status: 503 });
       }
