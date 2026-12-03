@@ -47,7 +47,7 @@ export function TrustedSetupNote({ className = "", version }: { className?: stri
   return (
     <p className={`text-[13px] leading-[1.5] text-[var(--dim)] ${className}`}>
       {v2
-        ? `Trusted setup: multi-party ceremony, ${MAINNET_V2_RECORD.ceremony.contributors} contributors + a Stellar ledger beacon (not pre-announced).`
+        ? `Trusted setup: multi-party ceremony, ${MAINNET_V2_RECORD.ceremony.contributors} contributors + a drand and Stellar ledger beacon.`
         : "Trusted setup: 1 contributor + a Stellar ledger beacon (not pre-announced)."}{" "}
       <a href={v2 ? TRANSCRIPT_V2_URL : TRANSCRIPT_URL} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-[var(--text)]">
         See the transcript
