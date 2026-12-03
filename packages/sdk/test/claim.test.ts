@@ -129,6 +129,12 @@ describe("claimChest input validation (no network)", () => {
     expect(err).not.toBeInstanceOf(ChestError);
   });
 
+  it("wasm and zkey are optional (defaults come from the network)", async () => {
+    const { wasm: _w, zkey: _z, ...noAssets } = base;
+    const err = await claimChest({ ...noAssets, kdf: "bogus", recipientKeypair: Keypair.random() }).catch((e) => e);
+    expect(err).toBeInstanceOf(UnknownKdfError); // got past typing and asset resolution
+  });
+
   it("refuses both recipientKeypair and signer", async () => {
     const kp = Keypair.random();
     await expect(

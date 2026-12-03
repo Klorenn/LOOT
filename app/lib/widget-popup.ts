@@ -89,6 +89,29 @@ export function postResult(
   return true;
 }
 
+/**
+ * Copy for the "the host asked for another network" screen. The popup never switches by itself: the player has to
+ * press the button (mainnet is real funds). Null when there is nothing to ask.
+ */
+export function networkSwitchPrompt(
+  requested: "mainnet" | "testnet" | null,
+  effective: "mainnet" | "testnet",
+): { target: "mainnet" | "testnet"; title: string; body: string; button: string } | null {
+  if (!networkMismatch(requested, effective) || !requested) return null;
+  const label = (n: "mainnet" | "testnet") => (n === "mainnet" ? "Mainnet" : "Testnet");
+  return {
+    target: requested,
+    title: `This chest is on ${label(requested)}`,
+    body:
+      `This chest is on ${label(requested)}, but Loot is set to ${label(effective)} in this browser. Nothing was claimed. ` +
+      (requested === "mainnet"
+        ? "Mainnet uses real funds, so we ask before switching. "
+        : "Testnet uses play funds, so we ask before switching. ") +
+      "Switch to continue with this chest.",
+    button: `Switch to ${label(requested)} and continue`,
+  };
+}
+
 /** The popup refuses to claim when the widget asked for a network other than the one it is running on. */
 export function networkMismatch(requested: "mainnet" | "testnet" | null, effective: "mainnet" | "testnet"): boolean {
   return requested !== null && requested !== effective;

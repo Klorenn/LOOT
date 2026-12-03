@@ -7,7 +7,7 @@ export interface OpenClaimOptions {
   chest: string;
   /** Loot origin. Defaults to https://www.findloot.xyz. */
   origin?: string;
-  /** Network the chest lives on. The popup refuses to claim if its own network differs. */
+  /** Network the chest lives on. If the browser is set to the other network, the popup asks the player to switch before claiming. */
   network?: Network;
   onResult: (result: ClaimResult) => void;
 }

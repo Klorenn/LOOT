@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { encodeChestId } from "./chest-code";
-import { buildResult, parseHostOrigin, parseNonce, postResult, resolveWidgetRef } from "./widget-popup";
+import { buildResult, networkSwitchPrompt, parseHostOrigin, parseNonce, postResult, resolveWidgetRef } from "./widget-popup";
 
 describe("parseHostOrigin", () => {
   it("accepts https origins", () => {
@@ -71,5 +71,27 @@ describe("buildResult / postResult", () => {
     expect(postResult(opener, "javascript:1", msg, false)).toBe(false);
     expect(postResult(null, "https://blog.example", msg, false)).toBe(false);
     expect(opener.postMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe("networkSwitchPrompt", () => {
+  it("is null when nothing was requested or the networks match", () => {
+    expect(networkSwitchPrompt(null, "testnet")).toBeNull();
+    expect(networkSwitchPrompt("mainnet", "mainnet")).toBeNull();
+    expect(networkSwitchPrompt("testnet", "testnet")).toBeNull();
+  });
+  it("offers an explicit switch to Mainnet, keeping the nothing-was-claimed wording", () => {
+    const p = networkSwitchPrompt("mainnet", "testnet")!;
+    expect(p.target).toBe("mainnet");
+    expect(p.button).toBe("Switch to Mainnet and continue");
+    expect(p.body).toMatch(/Nothing was claimed/);
+    expect(p.body).toMatch(/real funds/i);
+  });
+  it("offers an explicit switch to Testnet for the reverse", () => {
+    const p = networkSwitchPrompt("testnet", "mainnet")!;
+    expect(p.target).toBe("testnet");
+    expect(p.button).toBe("Switch to Testnet and continue");
+    expect(p.body).toMatch(/Nothing was claimed/);
+    expect(p.body).not.toMatch(/real funds/i);
   });
 });

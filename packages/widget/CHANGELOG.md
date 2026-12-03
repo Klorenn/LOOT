@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Popup network mismatch (e.g. `data-network="mainnet"` while the browser is on testnet) no longer reports `error` and closes. It asks the player to confirm "Switch to Mainnet and continue" (or Testnet), then reloads and continues the claim. The host receives a result only after a real claim, error or cancel. No widget-side change.
+
 ## 0.1.0
 
 ### Added
