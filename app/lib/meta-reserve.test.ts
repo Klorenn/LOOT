@@ -1,6 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const conf = { IS_MAINNET: false, CREATE_VERSION: 2 as 1 | 2, ALLOWED_CHEST_IDS: null, CAPS: {} };
+const conf = { IS_MAINNET: false, net: "testnet", CREATE_VERSION: 2 as 1 | 2, ALLOWED_CHEST_IDS: null, CAPS: {}, REGISTRY_V2: { chest: "", verifier: "" } };
+const metaGate = vi.fn();
+vi.mock("@/lib/persistent-limit", async (orig) => ({
+  ...(await orig<typeof import("@/lib/persistent-limit")>()),
+  metaReserveGate: (...a: unknown[]) => metaGate(...a),
+}));
 vi.mock("@/lib/cfg", () => ({ cfg: async () => conf }));
 const reserve = vi.fn(async () => "ok");
 vi.mock("@/lib/chest-store", () => ({
@@ -74,5 +79,46 @@ describe("/api/chests/meta reserve: sets and kdf need registry v2 (testnet)", ()
     conf.CREATE_VERSION = 1;
     expect((await post(body())).status).toBe(200);
     expect(reserve).toHaveBeenCalledWith(expect.not.objectContaining({ kdf: expect.anything() }));
+  });
+});
+
+describe("/api/chests/meta reserve: open mainnet v2", () => {
+  const ids = { chest: "CAEBFT22DIJNNJ6CLHY5L3SKLSACRHJLJW22VQAKTI3MCCP5KTO277NJ", verifier: "CCFHJHU2DSVEYXRH7JE457654JB7N2RKDG5A5HJCKT42PZS3ZMMIZPTV" };
+  beforeEach(() => {
+    reserve.mockClear();
+    metaGate.mockReset().mockResolvedValue({ ok: true, release: async () => undefined });
+    conf.IS_MAINNET = true;
+    conf.net = "mainnet";
+    conf.CREATE_VERSION = 2;
+    conf.REGISTRY_V2 = { ...ids };
+  });
+  afterEach(() => {
+    conf.IS_MAINNET = false;
+    conf.net = "testnet";
+    conf.REGISTRY_V2 = { chest: "", verifier: "" };
+  });
+  it("any creator can reserve, with the kdf tag, behind a persistent per-IP limit", async () => {
+    expect((await post(body({ kdf: "argon2id-v1" }))).status).toBe(200);
+    expect(metaGate).toHaveBeenCalledWith(expect.objectContaining({ net: "mainnet" }));
+    expect(reserve).toHaveBeenCalled();
+  });
+  it("over the per-IP limit: 429 and nothing is stored; store down: 503", async () => {
+    metaGate.mockResolvedValue({ ok: false, reason: "meta_ip" });
+    const r = await post(body());
+    expect(r.status).toBe(429);
+    expect((await r.json()).code).toBe("meta_limit");
+    metaGate.mockResolvedValue({ ok: false, reason: "unavailable" });
+    expect((await post(body())).status).toBe(503);
+    expect(reserve).not.toHaveBeenCalled();
+  });
+  it("a staged v2 id (verifier missing) opens nothing: still the creator allowlist, no per-IP gate", async () => {
+    conf.REGISTRY_V2 = { chest: ids.chest, verifier: "" };
+    expect((await post(body())).status).toBe(403);
+    expect(metaGate).not.toHaveBeenCalled();
+  });
+  it("testnet never uses the persistent meta gate", async () => {
+    conf.IS_MAINNET = false;
+    expect((await post(body())).status).toBe(200);
+    expect(metaGate).not.toHaveBeenCalled();
   });
 });
