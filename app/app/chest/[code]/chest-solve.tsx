@@ -13,6 +13,7 @@ import { DifficultyBars } from "@/components/difficulty-bars";
 import { ExampleTag } from "@/components/example-tag";
 import { InlineAlert } from "@/components/inline-alert";
 import { chestPath, encodeChestId } from "@/lib/chest-code";
+import { metaStatus } from "@/lib/listing-status";
 import { SET_ALREADY_CLAIMED_CODE, type SetRef } from "@/lib/chest-set";
 import { DEMO_CHEST, PRIZE, zkAssets } from "@/lib/config";
 import { ALREADY_CLAIMED_MSG, circuitChestId, contractErrorMessage, displayId, splitRef } from "@/lib/registry";
@@ -202,11 +203,7 @@ export function ChestSolve({
   const status = useMemo(() => {
     if (!meta) return "open" as const;
     if (catalog && !catalog.live) return catalog.status;
-    const expired = meta.deadline && meta.deadline * 1000 < Date.now();
-    if (expired) return "expired" as const;
-    if (meta.closed || (meta.maxClaims && (meta.claims ?? 0) >= meta.maxClaims))
-      return "claimed" as const;
-    return "open" as const;
+    return metaStatus(meta);
   }, [meta, catalog]);
 
   async function doConnect(method: "passkey" | "wallet" | "freighter" | "demo") {

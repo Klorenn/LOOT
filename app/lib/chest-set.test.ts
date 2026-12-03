@@ -94,6 +94,13 @@ describe("groupSetRows", () => {
     expect(items[0].kind === "set" && items[0].totalStroops).toBe(String(X(6)));
     expect(items[1]).toMatchObject({ kind: "chest" });
   });
+  it("rolls a set up as closed when all members are done and any is closed, claimed when none is", () => {
+    expect(groupSetRows([row(10, "claimed", s(0)), row(11, "closed", s(1))])[0]).toMatchObject({ status: "closed", openCount: 0 });
+    expect(groupSetRows([row(10, "closed", s(0)), row(11, "closed", s(1))])[0]).toMatchObject({ status: "closed" });
+    expect(groupSetRows([row(10, "claimed", s(0)), row(11, "claimed", s(1))])[0]).toMatchObject({ status: "claimed" });
+    expect(groupSetRows([row(10, "closed", s(0)), row(11, "open", s(1))])[0]).toMatchObject({ status: "open" });
+  });
+
   it("is claimed only when every member is claimed, expired when none open and some expired", () => {
     expect(groupSetRows([row(10, "claimed", s(0)), row(11, "claimed", s(1))])[0]).toMatchObject({ status: "claimed", openCount: 0 });
     expect(groupSetRows([row(10, "claimed", s(0)), row(11, "expired", s(1))])[0]).toMatchObject({ status: "expired" });

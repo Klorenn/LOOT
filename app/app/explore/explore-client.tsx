@@ -20,6 +20,7 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: "open", label: "Open" },
   { key: "claimed", label: "Claimed" },
   { key: "expired", label: "Expired" },
+  { key: "closed", label: "Closed" },
 ];
 
 export function ExploreClient({ rows, error }: { rows: ChestRowData[]; error: boolean }) {

@@ -11,7 +11,14 @@
     "directory": "packages/widget"
   },
   "homepage": "https://github.com/Klorenn/LOOT",
-  "keywords": ["stellar", "soroban", "zk", "loot", "widget", "embed"],
+  "keywords": [
+    "stellar",
+    "soroban",
+    "zk",
+    "loot",
+    "widget",
+    "embed"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -21,21 +28,32 @@
       "default": "./dist/index.js"
     }
   },
-  "files": ["dist", "README.md", "CHANGELOG.md"],
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md"
+  ],
   "sideEffects": false,
   "scripts": {
     "build": "node scripts/bundle.mjs && tsc -p tsconfig.json --emitDeclarationOnly",
     "sync-app": "node scripts/bundle.mjs --sync-app",
     "prepublishOnly": "npm run build",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "e2e": "playwright test",
+    "pree2e": "node scripts/bundle.mjs"
   },
   "devDependencies": {
+    "@playwright/test": "^1.51.1",
     "esbuild": "^0.25.0",
     "jsdom": "^26.1.0",
     "typescript": "^5.6.2",
     "vitest": "^3.2.4"
   },
-  "engines": { "node": ">=18" },
-  "publishConfig": { "access": "public" }
+  "engines": {
+    "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
 }

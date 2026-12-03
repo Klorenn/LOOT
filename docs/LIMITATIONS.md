@@ -34,7 +34,7 @@ What LOOT does not do yet, or does with known trade-offs, at the end of the Inst
 
 ## Operations
 
-- **Closing a chest on mainnet is not in the app yet.** `/panel` and the close API are disabled on mainnet. The creator closes a chest by calling `close_chest(chest_id)` from any wallet (for example Freighter or `stellar contract invoke`). `/dashboard` can show a partially claimed, expired chest as "Claimed" and under-report the XLM in escrow.
+- **Closing a chest on mainnet is not in the app yet.** `/panel` and the close API are disabled on mainnet. The creator closes a chest by calling `close_chest(chest_id)` from any wallet (for example Freighter or `stellar contract invoke`).
 
 - The relayer pays network fees for passkey accounts and sponsored claims. It is funded by the maintainer; if it runs dry, sponsored creation and gasless claims stop until it is refilled. Self-funded claims with a G-account wallet keep working.
 - Chest metadata (question, salt, kdf) is stored by the app. If the app is down, chests stay safe on-chain and claimable through the SDK by anyone who has the metadata.
