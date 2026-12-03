@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useNet } from "@/components/network-provider";
+import { MAINNET_RECORD, MAINNET_V2_RECORD } from "@/lib/mainnet-record";
 
 /** Franja roja si la config de mainnet está incompleta pero mainnet está activa (no puede operar). */
 export function ConfigBanner() {
@@ -32,17 +33,23 @@ export function MainnetStrip() {
   );
 }
 
-export const TRANSCRIPT_URL =
-  "https://github.com/Klorenn/LOOT/blob/main/circuits/ceremony/release-2026-10-26/TRANSCRIPT.md";
+export const TRANSCRIPT_URL = MAINNET_RECORD.ceremony.transcriptUrl;
+export const TRANSCRIPT_V2_URL = MAINNET_V2_RECORD.ceremony.transcriptUrl;
 
-/** Honestidad sobre el trusted setup (solo mainnet): 1 contribuyente + beacon del ledger de Stellar. */
-export function TrustedSetupNote({ className = "" }: { className?: string }) {
-  const { IS_MAINNET } = useNet();
+/**
+ * Honestidad sobre el trusted setup (solo mainnet). v1: 1 contribuyente + beacon del ledger de Stellar.
+ * v2: ceremonia multiparte (4 contribuyentes + beacon). `version` = registry del cofre; por defecto, donde se crea.
+ */
+export function TrustedSetupNote({ className = "", version }: { className?: string; version?: 1 | 2 }) {
+  const { IS_MAINNET, CREATE_VERSION } = useNet();
   if (!IS_MAINNET) return null;
+  const v2 = (version ?? CREATE_VERSION) === 2;
   return (
     <p className={`text-[13px] leading-[1.5] text-[var(--dim)] ${className}`}>
-      Trusted setup: 1 contributor + a Stellar ledger beacon (not pre-announced).{" "}
-      <a href={TRANSCRIPT_URL} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-[var(--text)]">
+      {v2
+        ? `Trusted setup: multi-party ceremony, ${MAINNET_V2_RECORD.ceremony.contributors} contributors + a Stellar ledger beacon (not pre-announced).`
+        : "Trusted setup: 1 contributor + a Stellar ledger beacon (not pre-announced)."}{" "}
+      <a href={v2 ? TRANSCRIPT_V2_URL : TRANSCRIPT_URL} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-[var(--text)]">
         See the transcript
       </a>
       .
@@ -54,7 +61,7 @@ export const TESTED_LINE = "Contracts tested · unit tests · testnet end-to-end
 
 /** Aviso de mainnet: qué se probó (detalle y evidencia en /network). `compact` para el footer. Nunca dice "audited". */
 export function BetaNotice({ compact = false }: { compact?: boolean }) {
-  const { IS_MAINNET, CAPS } = useNet();
+  const { IS_MAINNET, CAPS, CREATE_VERSION } = useNet();
   if (!IS_MAINNET) return null;
   if (compact) {
     return (
@@ -77,7 +84,11 @@ export function BetaNotice({ compact = false }: { compact?: boolean }) {
         </Link>
       </p>
       <p className="mt-1">
-        Real funds on Stellar mainnet. Kuyfi black-box scan of the identical bytecode on testnet: 0 findings (registry + verifier). Limits:{" "}
+        Real funds on Stellar mainnet.{" "}
+        {CREATE_VERSION === 2
+          ? "Registry v2 is open: anyone can create a chest, and sponsored creation pauses while the open funds of the protocol are above a safety limit."
+          : "Kuyfi black-box scan of the identical bytecode on testnet: 0 findings (registry + verifier)."}{" "}
+        Limits:{" "}
         {Number.isFinite(CAPS.maxPrizePerPlaceXlm) ? `${CAPS.maxPrizePerPlaceXlm} XLM per claim` : "no per-claim cap"},{" "}
         {Number.isFinite(CAPS.maxTotalPrizeXlm) ? `${CAPS.maxTotalPrizeXlm} XLM per chest in total` : "no total cap"}.
       </p>

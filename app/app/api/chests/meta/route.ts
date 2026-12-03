@@ -15,6 +15,8 @@ import {
 } from "@/lib/chest-store";
 import { readChest } from "@/lib/chain";
 import { cfg } from "@/lib/cfg";
+import { openV2 } from "@/lib/testnet-features";
+import { blobMarkerStore, gateDenial, metaReserveGate } from "@/lib/persistent-limit";
 import { canConfirm, canReserve, parseCreatorAllowlist, type MetaGate } from "@/lib/meta-gate";
 import { QUIZ_LIMITS, parseQuiz, quizServerGuessable, type Quiz } from "@/lib/quiz";
 import { SET_LIMITS, setCapError, type SetRef } from "@/lib/chest-set";
@@ -223,14 +225,24 @@ export async function POST(req: NextRequest) {
     mainnet: c.IS_MAINNET,
     creatorAllowlist: parseCreatorAllowlist(process.env.MAINNET_CREATOR_ALLOWLIST),
     allowedChestIds: c.ALLOWED_CHEST_IDS,
+    openV2: openV2(c),
   };
 
   try {
     if (b.action === "reserve") {
-      const p = parseReserve(b, c.IS_MAINNET, c.CREATE_VERSION);
+      // mainnet creating on registry v2 gets sets and the argon2id KDF like testnet; mainnet on v1 keeps its rules
+      const p = parseReserve(b, c.IS_MAINNET && !gate.openV2, c.CREATE_VERSION);
       if (typeof p === "string") return NextResponse.json({ error: p }, { status: 400 });
       if (!canReserve(gate, p.creator))
         return NextResponse.json({ error: "chest creation on mainnet is limited to approved creators" }, { status: 403 });
+      // open mainnet creation: the creator allowlist is gone, so storage spam is bounded by a persistent per-IP daily limit
+      if (c.IS_MAINNET && gate.openV2) {
+        const g = await metaReserveGate({ store: blobMarkerStore, net: c.net, ip });
+        if (!g.ok) {
+          const d = gateDenial(g.reason);
+          return NextResponse.json(d.body, { status: d.status, headers: d.retryAfter ? { "retry-after": d.retryAfter } : undefined });
+        }
+      }
       const r = await reserveChestMeta(p);
       if (r === "exists") {
         // reintento legítimo del mismo creador: idempotente; otro creador: conflicto

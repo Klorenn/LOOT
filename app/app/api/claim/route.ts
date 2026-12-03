@@ -21,7 +21,9 @@ import { decideSponsor, relayerBalance, reserveFee } from "@/lib/relay-limits";
 import { withRpcUrl } from "@/lib/rpc";
 import { relayLimit } from "@/lib/rate-limit";
 import { relayGate } from "@/lib/relay-gate";
-import { testnetFeatures } from "@/lib/testnet-features";
+import { blobMarkerStore, chestClaimQuota, gateDenial } from "@/lib/persistent-limit";
+import { sponsorPrizeError } from "@/lib/claim-sponsor";
+import { openV2, testnetFeatures } from "@/lib/testnet-features";
 import { inclusionFee } from "@/lib/inclusion-fee";
 import { checkRelayerBalance } from "@/lib/relayer-alert";
 import { RECIPIENT_NOT_SUPPORTED, contractWasmHash, sponsorableRecipient } from "@/lib/claim-recipient";
@@ -91,6 +93,7 @@ export async function POST(req: NextRequest) {
   }
   let setClaim: SetClaimReservation | null = null;
   let submitted = false;
+  let claimQuota = null as { release: () => Promise<void> } | null; // mainnet v2: sponsored-claim quota slot (see takeQuota)
   try {
     // secreto de LA red de la petición: nunca se cae al de la otra
     const secret = relayerSecretFor(c);
@@ -118,13 +121,13 @@ export async function POST(req: NextRequest) {
     }
     const body = parsed;
     const preparing = body.phase === "prepare";
-    // The two-step, wallet-signed flow exists only for registry v2 chests, which are testnet only. Refused here,
-    // before any store write or RPC, so a mainnet (or v1) request can never take a different path than before.
-    if ((preparing || body.signedAuthEntry !== undefined) && (c.IS_MAINNET || !isV2Ref(body.chestId))) {
+    // The two-step, wallet-signed flow exists only for registry v2 chests (testnet, and mainnet when openV2 is on).
+    // Refused here, before any store write or RPC, so a v1 chest or a mainnet without open v2 never takes another path.
+    if ((preparing || body.signedAuthEntry !== undefined) && (!isV2Ref(body.chestId) || (c.IS_MAINNET && !openV2(c)))) {
       return NextResponse.json({ error: "this chest does not take a wallet signature" }, { status: 400 });
     }
-    // Persistent global limit, after cheap validation so junk requests don't cost a store write (testnet only;
-    // a pass-through on mainnet). Both v2 steps go through it: prepare runs a simulation on the relayer's behalf.
+    // Persistent global limit, after cheap validation so junk requests don't cost a store write (testnet, and mainnet when
+    // openV2 is on; otherwise a pass-through). Both v2 steps go through it: prepare runs a simulation on the relayer's behalf.
     const gate = await relayGate(req, c, "claim");
     if (!gate.ok) return gate.res;
     const kp = Keypair.fromSecret(secret);
@@ -142,7 +145,8 @@ export async function POST(req: NextRequest) {
     if (chest.token !== c.XLM_SAC) {
       return NextResponse.json({ error: "this chest does not pay native XLM" }, { status: 403 });
     }
-    if (!isChestAllowed({ restricted: c.IS_MAINNET, ids: c.ALLOWED_CHEST_IDS, creators: c.CREATOR_ALLOWLIST }, chestId, chest.creator)) {
+    // mainnet registry v2 is open: any v2 chest can be claimed (claims are never exposure-limited)
+    if (!isChestAllowed({ restricted: c.IS_MAINNET && !(isV2Ref(chestId) && openV2(c)), ids: c.ALLOWED_CHEST_IDS, creators: c.CREATOR_ALLOWLIST }, chestId, chest.creator)) {
       return NextResponse.json({ error: "this chest is not enabled" }, { status: 403 });
     }
 
@@ -150,6 +154,15 @@ export async function POST(req: NextRequest) {
     const reg = registryFor({ chest: CONTRACTS.chest, chestV2: c.REGISTRY_V2.chest }, chestId);
     if (reg.version !== 2 && (preparing || body.signedAuthEntry)) {
       return NextResponse.json({ error: "this chest does not take a wallet signature" }, { status: 400 });
+    }
+    // Mainnet: v2 chests are created permissionlessly, so only those paying a real prize per claim are sponsored
+    // (prize from get_chest above). A per-chest daily quota of verified claims follows the signature check.
+    if (c.IS_MAINNET && reg.version === 2) {
+      const tooSmall = sponsorPrizeError(chest.prize);
+      if (tooSmall) {
+        await gate.release();
+        return NextResponse.json(tooSmall, { status: 403 });
+      }
     }
     // Registry v2: require_auth runs the recipient's own auth code inside the tx the relayer pays for. Only G
     // accounts and the canonical passkey wallet wasm are sponsored (lib/claim-recipient.ts).
@@ -195,6 +208,21 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // Mainnet v2: cap on sponsored claims per chest per day. checkClaimAuthEntry is structural only, so the quota is NOT
+    // taken here: it is taken inside attemptV2 once the claim SIMULATES successfully (proof + require_auth verified),
+    // right before submit, and released if the submit definitely fails. Junk requests cannot burn a chest's quota.
+    class QuotaDenied extends Error {
+      constructor(readonly reason: "chest_quota" | "unavailable" | "set_creator" | "meta_ip") {
+        super("claim quota");
+      }
+    }
+    const takeQuota = async () => {
+      if (!(c.IS_MAINNET && reg.version === 2) || claimQuota) return;
+      const q = await chestClaimQuota({ store: blobMarkerStore, net: c.net, ref: chestId });
+      if (!q.ok) throw new QuotaDenied(q.reason);
+      claimQuota = q;
+    };
+
     // Chest sets: ONE Loot per account per set, enforced here only (OFF-CHAIN). This binds callers of this
     // relayer; it does NOT stop someone who uses a second account (sybil) or calls the contract directly.
     // On-chain enforcement is a separate contract change. Reserved atomically BEFORE anything is sent.
@@ -232,6 +260,7 @@ export async function POST(req: NextRequest) {
           if (resourceFee + BigInt(inclusion) > maxFee) {
             throw new FeeCapError(`claim fee ${resourceFee + BigInt(inclusion)} above the cap ${maxFee}`);
           }
+          await takeQuota(); // the claim simulated fine: now it costs the chest one sponsored claim
           tx.sign(kp); // the relayer signs only the envelope (fee payer); the player signed the auth entry
           submitted = true; // from here on the outcome can be unknown (timeout, lost response)
           const r = await sendAndWait(server, tx);
@@ -309,9 +338,18 @@ export async function POST(req: NextRequest) {
         sent = await attempt((baseInclusion > BigInt(10000) ? baseInclusion : BigInt(10000)).toString()); // TRY_AGAIN: sube la inclusión (la fee total sigue bajo el tope)
       }
     } catch (e) {
+      if (e instanceof QuotaDenied) {
+        if (setClaim?.ok) await setClaim.release(); // nothing was sent
+        await gate.release();
+        const d = gateDenial(e.reason);
+        return NextResponse.json(d.body, { status: d.status, headers: d.retryAfter ? { "retry-after": d.retryAfter } : undefined });
+      }
       if (e instanceof FeeCapError) {
         console.warn("claim:", e.message);
         if (setClaim?.ok) await setClaim.release(); // nothing was sent: free the account's set slot
+        // also when the cap is hit by the TRY_AGAIN retry: the first attempt was rejected by the network, nothing landed
+        await claimQuota?.release().catch(() => undefined);
+        await gate.release();
         return NextResponse.json({ error: "claim fee above the relayer cap" }, { status: 503 });
       }
       throw e;
@@ -341,6 +379,8 @@ export async function POST(req: NextRequest) {
     // contract rejected it). On an ambiguous failure (timeout, lost response) it is kept: the account can
     // retry the SAME chest but not take another one, so a claim that actually landed can't be doubled.
     if (setClaim?.ok && (!submitted || code)) await setClaim.release().catch(() => {});
+    // same rule for the sponsored-claim quota: give it back only when the claim definitely did not happen
+    if (!submitted || code) await claimQuota?.release().catch(() => {});
     return NextResponse.json(
       { error: code ? `Error(Contract, #${code})` : "claim failed" },
       { status: 500 },

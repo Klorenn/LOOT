@@ -153,8 +153,39 @@ export async function persistentGate(i: {
   }
 }
 
+// ---------- Keyed daily gates (mainnet open v2) ----------
+export type KeyedReason = "set_creator" | "chest_quota" | "meta_ip";
+export type KeyedResult = { ok: true; release: () => Promise<void> } | { ok: false; reason: KeyedReason | "unavailable" };
+
+const dayOf = (now: number) => Math.floor(now / 86_400_000);
+
+async function keyedDaily(store: MarkerStore, prefix: string, limit: number, reason: KeyedReason): Promise<KeyedResult> {
+  try {
+    const r = await recordHit(store, prefix, limit);
+    return r.ok ? r : { ok: false, reason };
+  } catch (e) {
+    console.error("rate-limit store error (keyed)", (e as Error)?.name);
+    return { ok: false, reason: "unavailable" }; // fail closed
+  }
+}
+
+/** Relayed create_set per creator per day (create_set funds nothing but bumps the registry id counter). */
+export const createSetLimit = () => num(process.env.RELAY_CREATE_SET_PER_CREATOR_PER_DAY_MAINNET, 20);
+export const createSetGate = (i: { store: MarkerStore; net: string; creator: string; now?: number }) =>
+  keyedDaily(i.store, `relay/${i.net}/rl/set/${ipKey(i.creator)}/${dayOf(i.now ?? Date.now())}/`, createSetLimit(), "set_creator");
+
+/** Sponsored claims per v2 chest per day. */
+export const chestClaimLimit = () => num(process.env.RELAY_CLAIMS_PER_CHEST_PER_DAY_MAINNET, 100);
+export const chestClaimQuota = (i: { store: MarkerStore; net: string; ref: number; now?: number }) =>
+  keyedDaily(i.store, `relay/${i.net}/rl/chestclaim/${i.ref}/${dayOf(i.now ?? Date.now())}/`, chestClaimLimit(), "chest_quota");
+
+/** Off-chain metadata reservations per IP per day (open mainnet creation only). */
+export const metaReserveLimit = () => num(process.env.META_RESERVE_PER_IP_PER_DAY_MAINNET, 30);
+export const metaReserveGate = (i: { store: MarkerStore; net: string; ip: string; now?: number }) =>
+  keyedDaily(i.store, `relay/${i.net}/rl/meta/${ipKey(i.ip)}/${dayOf(i.now ?? Date.now())}/`, metaReserveLimit(), "meta_ip");
+
 /** Safe HTTP shape for a denied gate (no internals). */
-export function gateDenial(reason: Extract<GateResult, { ok: false }>["reason"]): {
+export function gateDenial(reason: Extract<GateResult, { ok: false }>["reason"] | KeyedReason): {
   status: number;
   body: { error: string; code: string };
   retryAfter?: string;
@@ -169,6 +200,12 @@ export function gateDenial(reason: Extract<GateResult, { ok: false }>["reason"])
         body: { error: "The daily limit of sponsored account setups was reached. Try again tomorrow or connect a Stellar wallet.", code: "deploy_limit" },
         retryAfter: "3600",
       };
+    case "set_creator":
+      return { status: 429, body: { error: "Too many sets created today from this account. Try again tomorrow.", code: "set_limit" }, retryAfter: "3600" };
+    case "chest_quota":
+      return { status: 429, body: { error: "The daily number of sponsored claims for this chest was reached. Try again tomorrow.", code: "chest_claim_quota" }, retryAfter: "3600" };
+    case "meta_ip":
+      return { status: 429, body: { error: "Too many chests created today from this network. Try again tomorrow.", code: "meta_limit" }, retryAfter: "3600" };
     default:
       return { status: 429, body: { error: "Too many requests. Try again in a minute.", code: "rate_limited" }, retryAfter: "60" };
   }

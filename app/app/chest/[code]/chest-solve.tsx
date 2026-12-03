@@ -538,7 +538,7 @@ export function ChestSolve({
               </div>
             )}
             <div className="mt-6">{badge}</div>
-            <TrustedSetupNote className="mt-4" />
+            <TrustedSetupNote className="mt-4" version={meta?.registryVersion ?? splitRef(chestId).version} />
           </div>
 
           <div className="flex flex-col gap-4">

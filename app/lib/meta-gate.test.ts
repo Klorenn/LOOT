@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { V2_REF_OFFSET } from "./registry";
 import { canConfirm, canReserve, parseCreatorAllowlist } from "./meta-gate";
 
 const PAU = "GBLCVZXOJR36M5YC2EX2JU5XDPKA5PVUOJFRMPXPOIRXIQS3NDSB3SP6";
@@ -20,6 +21,15 @@ describe("meta gate", () => {
     expect(canConfirm(g, PAU, 7)).toBe(true);
     expect(canConfirm(g, OTHER, 1)).toBe(true);
     expect(canConfirm(g, OTHER, 7)).toBe(false);
+  });
+  it("open v2 creation: any creator can reserve and confirm v2 chests; v1 stays gated", () => {
+    const o = { ...g, openV2: true };
+    expect(canReserve(o, OTHER)).toBe(true);
+    expect(canConfirm(o, OTHER, V2_REF_OFFSET + 7)).toBe(true);
+    expect(canConfirm(o, OTHER, 7)).toBe(false);
+    // openV2 absent/false: unchanged
+    expect(canReserve({ ...g, openV2: false }, OTHER)).toBe(false);
+    expect(canConfirm({ ...g, openV2: false }, OTHER, V2_REF_OFFSET + 7)).toBe(false);
   });
   it("parses and filters the env csv", () => {
     expect(parseCreatorAllowlist(` ${PAU}, nope ,${OTHER}`)).toEqual([PAU, OTHER]);

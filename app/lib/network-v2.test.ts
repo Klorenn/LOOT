@@ -58,16 +58,44 @@ describe("registry v2 config (off by default)", () => {
     withEnv({ NEXT_PUBLIC_REGISTRY_VERSION: "2", NEXT_PUBLIC_REGISTRY_V2_ID: "C..." }, () => expect(configFor("testnet", ready).CREATE_VERSION).toBe(1));
   });
 
-  it("mainnet ignores v2 entirely, even with every v2 env var set (testnet-only release)", () => {
-    withEnv(
-      { MAINNET_REGISTRY_V2_ID: V2, MAINNET_VERIFIER_V2_ID: V2VER, MAINNET_REGISTRY_VERSION: "2", NEXT_PUBLIC_REGISTRY_V2_ID: V2, NEXT_PUBLIC_REGISTRY_VERSION: "2" },
-      () => {
-        const m = configFor("mainnet", mainnetPublicFromEnv());
-        expect(m.REGISTRY_V2).toEqual({ chest: "", verifier: "" });
-        expect(m.CREATE_VERSION).toBe(1);
-        expect(configFor("mainnet", ready).REGISTRY_V2.chest).toBe("");
-      },
-    );
+  it("mainnet: a v2 id alone makes v2 readable; creation stays on v1 until MAINNET_REGISTRY_VERSION=2", () => {
+    withEnv({ MAINNET_REGISTRY_V2_ID: V2, MAINNET_VERIFIER_V2_ID: V2VER }, () => {
+      const m = configFor("mainnet", mainnetPublicFromEnv());
+      expect(m.REGISTRY_V2).toEqual({ chest: V2, verifier: V2VER });
+      expect(m.CREATE_VERSION).toBe(1);
+    });
+  });
+
+  it("mainnet: MAINNET_REGISTRY_VERSION=2 with a valid v2 id opens creation on v2 with the contract's 50 XLM cap", () => {
+    withEnv({ MAINNET_REGISTRY_V2_ID: V2, MAINNET_VERIFIER_V2_ID: V2VER, MAINNET_REGISTRY_VERSION: "2" }, () => {
+      const m = configFor("mainnet", mainnetPublicFromEnv());
+      expect(m.CREATE_VERSION).toBe(2);
+      expect(m.CAPS).toEqual({ maxPrizePerPlaceXlm: Infinity, maxTotalPrizeXlm: 50 });
+    });
+  });
+
+  it("mainnet ignores the testnet NEXT_PUBLIC_* v2 variables and an invalid v2 id", () => {
+    withEnv({ NEXT_PUBLIC_REGISTRY_V2_ID: V2, NEXT_PUBLIC_REGISTRY_VERSION: "2" }, () => {
+      const m = configFor("mainnet", mainnetPublicFromEnv());
+      expect(m.REGISTRY_V2).toEqual({ chest: "", verifier: "" });
+      expect(m.CREATE_VERSION).toBe(1);
+    });
+    withEnv({ MAINNET_REGISTRY_V2_ID: "C...", MAINNET_REGISTRY_VERSION: "2" }, () => {
+      const m = configFor("mainnet", mainnetPublicFromEnv());
+      expect(m.REGISTRY_V2.chest).toBe("");
+      expect(m.CREATE_VERSION).toBe(1);
+    });
+    expect(configFor("mainnet", ready).REGISTRY_V2.chest).toBe("");
+  });
+});
+
+describe("v1 beta caps stay available for the v1 relay limits", () => {
+  it("mainnet CAPS_V1 keeps the beta caps even when creating on v2", () => {
+    withEnv({ MAINNET_REGISTRY_V2_ID: V2, MAINNET_VERIFIER_V2_ID: V2VER, MAINNET_REGISTRY_VERSION: "2" }, () => {
+      const m = configFor("mainnet", mainnetPublicFromEnv());
+      expect(m.CAPS.maxTotalPrizeXlm).toBe(50);
+      expect(m.CAPS_V1).toEqual({ maxPrizePerPlaceXlm: 1, maxTotalPrizeXlm: 30 });
+    });
   });
 });
 
@@ -85,6 +113,7 @@ describe("testnet v2 funding cap", () => {
       expect(configFor("mainnet", ready).CAPS).toEqual({ maxPrizePerPlaceXlm: 1, maxTotalPrizeXlm: 30 });
     });
     withEnv({ NEXT_PUBLIC_REGISTRY_V2_ID: V2, NEXT_PUBLIC_REGISTRY_VERSION: "2", MAINNET_REGISTRY_VERSION: "2" }, () => {
+      // no mainnet v2 id in the injected config: caps stay on v1
       expect(configFor("mainnet", ready).CAPS).toEqual({ maxPrizePerPlaceXlm: 1, maxTotalPrizeXlm: 30 });
     });
   });

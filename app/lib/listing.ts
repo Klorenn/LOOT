@@ -146,6 +146,7 @@ export async function listExploreRows(): Promise<ChestRowData[]> {
   );
   // mainnet: solo los ids habilitados (MAINNET_SAMPLE_CHEST_ID / MAINNET_LISTED_IDS), nunca los públicos del almacén
   if (IS_MAINNET) {
+    // v2 chests are open on mainnet but, like before, only the allowed ones are listed (public store never lists on mainnet)
     const listed = all.filter((c) => isChestAllowed({ restricted: true, ids: ALLOWED_CHEST_IDS, creators: CREATOR_ALLOWLIST }, c.id, c.creator));
     return Promise.all(listed.map(toRow));
   }
