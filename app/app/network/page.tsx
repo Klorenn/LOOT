@@ -157,7 +157,7 @@ export default async function NetworkPage() {
               {REGISTRY_V2.chest && (
                 <>
                   <Row k="Ceremony (registry v2)">
-                    Multi-party: {MAINNET_V2_RECORD.ceremony.contributors} contributors + a Stellar ledger beacon (ledger {MAINNET_V2_RECORD.ceremony.beaconLedger}, not pre-announced)
+                    Multi-party: {MAINNET_V2_RECORD.ceremony.contributors} contributors + a beacon from drand round 6691286 and Stellar ledger {MAINNET_V2_RECORD.ceremony.beaconLedger}
                   </Row>
                   <Row k="Transcript (registry v2)">
                     <a href={MAINNET_V2_RECORD.ceremony.transcriptUrl} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-[var(--proof)]">
