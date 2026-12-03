@@ -17,7 +17,7 @@ Or a placeholder (the script can be anywhere on the page):
 
 Attributes: `data-chest` / `data-loot-chest` (chest ref: the numeric id or the code from `/chest/<code>`), `data-theme` (`dark` | `light`), and on the `<script>` tag only: `data-origin` (Loot origin, defaults to the origin the script was loaded from) and `data-network` (`mainnet` | `testnet`). Placeholders inherit origin and network from the script tag; their own `data-origin` / `data-network` are ignored, because sanitized user HTML can carry `data-*` attributes. Use `mount({ origin })` in JS as the explicit override.
 
-Set the network: the same numeric id is a different chest on mainnet and testnet. The card reads the chest with `?net=` and, if the browser is set to the other network, the popup shows a "Switch to Mainnet and continue" (or Testnet) button instead of claiming. Nothing is claimed and nothing is posted to your page until the player presses it (or cancels); the switch happens on findloot.xyz only after that explicit click. The widget script itself never changes the user's network cookie.
+Set the network: the same numeric id is a different chest on mainnet and testnet. The card reads the chest with `?net=` and, if the browser is set to the other network, the popup shows a "Switch to Mainnet and continue" (or Testnet) button instead of claiming. Nothing is claimed and nothing is posted to your page until the player presses it (or cancels); the widget script itself never changes the user's network cookie.
 
 Each result is also dispatched as a bubbling DOM event, so one-liner embeds can listen:
 

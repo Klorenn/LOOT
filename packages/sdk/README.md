@@ -31,7 +31,7 @@ Each verifier embeds the verification key of one ceremony, so the proving key (z
 | network | default zkey | sha256 |
 | --- | --- | --- |
 | mainnet | `https://www.findloot.xyz/zk/mainnet-v2/chest_final.zkey` (multi-party ceremony) | `aae29cb3...b32a0` |
-| testnet | `https://www.findloot.xyz/zk/mainnet/chest_final.zkey` (earlier ceremony) | `5ff4aeb2...5db2` |
+| testnet | `https://www.findloot.xyz/zk/mainnet/chest_final.zkey` (earlier ceremony) | `5ff4aeb2...db2a` |
 
 The wasm (`https://www.findloot.xyz/zk/chest.wasm`) is the same everywhere. Pass `wasm` / `zkey` (path, URL or bytes)
 to override, e.g. to self-host. A zkey from the wrong ceremony fails on-chain with `InvalidProof`.
