@@ -119,7 +119,7 @@ export const SET_ALREADY_CLAIMED_MSG =
 
 export type SetRow = {
   id: number;
-  status: "open" | "claimed" | "expired";
+  status: "open" | "claimed" | "expired" | "closed";
   prizeStroops: string;
   token: string;
   question: string;

@@ -7,6 +7,7 @@ import type { SetRef } from "./chest-set";
 import { cfg } from "./cfg";
 import { scanUpTo } from "./registry-scan";
 import { isChestAllowed } from "./chest-allow";
+import { escrowOf, statusOf, type ChestStatus } from "./listing-status";
 import { applyTestnetListingRules } from "./listing-rules";
 import { DEMO_CHEST, stroopsToXlm, tokenDecimals, tokenLabel } from "./config";
 
@@ -77,7 +78,7 @@ export async function readClaimedCached(): Promise<ClaimedEvent[]> {
   return items;
 }
 
-export type ChestStatus = "open" | "claimed" | "expired";
+export { statusOf, type ChestStatus } from "./listing-status";
 
 export type ChestRowData = {
   id: number;
@@ -97,12 +98,6 @@ export type ChestRowData = {
   /** member of a chest set: /explore shows the whole set as one card (lib/chest-set.ts) */
   set?: SetRef;
 };
-
-export function statusOf(c: OnChainChest, nowSec = Math.floor(Date.now() / 1000)): ChestStatus {
-  if (c.closed || c.claims >= c.maxClaims) return "claimed";
-  if (c.deadline && c.deadline < nowSec) return "expired";
-  return "open";
-}
 
 export async function toRow(c: OnChainChest): Promise<ChestRowData> {
   const { IS_MAINNET } = await cfg();
@@ -174,9 +169,7 @@ export async function dashboardFor(address: string, fresh = false): Promise<Dash
   const ids = new Set(mine.map((c) => c.id));
   let escrow = BigInt(0);
   for (const c of mine) {
-    if (c.token === CONTRACTS.token && !c.closed) {
-      escrow += c.prize * BigInt(Math.max(0, c.maxClaims - c.claims));
-    }
+    if (c.token === CONTRACTS.token) escrow += escrowOf(c);
   }
   let paid = BigInt(0);
   const claimed = await readClaimedCached();

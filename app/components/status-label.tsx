@@ -1,6 +1,7 @@
 const MAP = {
   open: { color: "var(--ok)", label: "Open" },
   claimed: { color: "var(--proof)", label: "Claimed" },
+  closed: { color: "var(--dim)", label: "Closed" },
   expired: { color: "var(--dim)", label: "Expired" },
   draft: { color: "var(--gold)", label: "Draft" },
 } as const;
