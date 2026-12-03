@@ -1,0 +1,18 @@
+{
+  "network": "mainnet",
+  "passphrase": "Public Global Stellar Network ; September 2015",
+  "rpcUrl": "https://mainnet.sorobanrpc.com",
+  "verifier": "CBYK5HUBYYZ4X7ZK2DPDS3Y7VK2WD7QXM4V7UUJMSHFMFMRFBP7RW6RJ",
+  "verifierWasmHash": "ee6eb34a90fd27df4faeb927f1ba497078fb6f7932f29d04fdba9e4eac5afee4",
+  "vkFingerprint": "79408e0a231b5e2c6c2e82e68ea6007ee33f79a818ab92cca6bda4141e98aa9e",
+  "releaseTag": "contracts-v0.1.0_contracts_verifier_mainnet_chestzk-verifier_pkg0.1.0_cli28.1.0",
+  "ceremonyDir": "circuits/ceremony/multiparty-2026-12",
+  "verificationKeySha256": "59f9451c9fafef920a324914b42dab8b893bdf9321cf3361823632ee80fa5cc6",
+  "manifest": "contracts/verifier-mainnet/verifier-manifest.json",
+  "deployer": "GBLCVZXOJR36M5YC2EX2JU5XDPKA5PVUOJFRMPXPOIRXIQS3NDSB3SP6",
+  "deployedAt": "2026-12-03T03:58:21Z",
+  "txs": {
+    "verifierUpload": "5588c8e92fb21e9df52ee117148f2c906ca1e2bd18190ccf0994120324bba414",
+    "verifierDeploy": "faaa8ad47409003d2fa0b39ed95984e86f31e1752a625cbfa443b8ab09d28a34"
+  }
+}

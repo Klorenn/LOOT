@@ -1,0 +1,19 @@
+{
+  "network": "mainnet",
+  "version": 2,
+  "passphrase": "Public Global Stellar Network ; September 2015",
+  "rpcUrl": "https://mainnet.sorobanrpc.com",
+  "verifierRecord": "deployments/verifier-mainnet.json",
+  "registry": "CDPSTFC4LEYHR2UEPK3APZCJQJNPY6XEPWCWVPKRBYUCNDTUR2G7JETD",
+  "verifier": "CBYK5HUBYYZ4X7ZK2DPDS3Y7VK2WD7QXM4V7UUJMSHFMFMRFBP7RW6RJ",
+  "token": "CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA",
+  "registryWasmHash": "27e89b64277bd4179af56d69e27a379dfc9433c832f9c476baee49a424e0633c",
+  "releaseTag": "contracts-v0.1.0_contracts_chest_chestzk-chest_pkg0.1.1_cli28.1.0",
+  "verifierWasmHash": "ee6eb34a90fd27df4faeb927f1ba497078fb6f7932f29d04fdba9e4eac5afee4",
+  "vkFingerprint": "79408e0a231b5e2c6c2e82e68ea6007ee33f79a818ab92cca6bda4141e98aa9e",
+  "deployedAt": "2026-12-03T03:59:56Z",
+  "txs": {
+    "registryUpload": "7bcbc63a603866616d2d021cc9a194bc920797c98619419818b4869d304f982f",
+    "registryDeploy": "a836002287c7637ce16aa88743c5e8b0785898dcad05e368c49cdae75575c417"
+  }
+}

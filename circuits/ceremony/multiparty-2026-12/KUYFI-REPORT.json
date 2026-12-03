@@ -1,0 +1,412 @@
+{
+  "registry": {
+    "schemaVersion": "1.0.0",
+    "reportId": "kyf-20261203T035214Z-35421534",
+    "generatedAt": "2026-12-03T03:52:14.176Z",
+    "tool": {
+      "name": "kuyfi",
+      "version": "0.1.0"
+    },
+    "target": {
+      "contractId": "CARRRV4CE3C2KRTGVUGAW4WH6ET63GIAZ32Z4LOAKIE32OELTYW7FK5O",
+      "network": "testnet",
+      "rpcUrl": "https://soroban-testnet.stellar.org",
+      "bytecodeSize": 11856
+    },
+    "scan": {
+      "totalFunctions": 10,
+      "functions": [
+        {
+          "name": "claim",
+          "parameters": [
+            {
+              "name": "chest_id",
+              "type": "U64"
+            },
+            {
+              "name": "recipient",
+              "type": "Address"
+            },
+            {
+              "name": "nullifier",
+              "type": "BytesN<32>"
+            },
+            {
+              "name": "proof",
+              "type": "Proof"
+            }
+          ],
+          "hasReturn": true
+        },
+        {
+          "name": "token",
+          "parameters": [],
+          "hasReturn": true
+        },
+        {
+          "name": "version",
+          "parameters": [],
+          "hasReturn": true
+        },
+        {
+          "name": "verifier",
+          "parameters": [],
+          "hasReturn": true
+        },
+        {
+          "name": "get_chest",
+          "parameters": [
+            {
+              "name": "chest_id",
+              "type": "U64"
+            }
+          ],
+          "hasReturn": true
+        },
+        {
+          "name": "create_set",
+          "parameters": [
+            {
+              "name": "creator",
+              "type": "Address"
+            }
+          ],
+          "hasReturn": true
+        },
+        {
+          "name": "close_chest",
+          "parameters": [
+            {
+              "name": "chest_id",
+              "type": "U64"
+            }
+          ],
+          "hasReturn": true
+        },
+        {
+          "name": "create_chest",
+          "parameters": [
+            {
+              "name": "creator",
+              "type": "Address"
+            },
+            {
+              "name": "fingerprint",
+              "type": "BytesN<32>"
+            },
+            {
+              "name": "token",
+              "type": "Address"
+            },
+            {
+              "name": "prize",
+              "type": "I128"
+            },
+            {
+              "name": "max_claims",
+              "type": "U32"
+            },
+            {
+              "name": "deadline",
+              "type": "U64"
+            }
+          ],
+          "hasReturn": true
+        },
+        {
+          "name": "__constructor",
+          "parameters": [
+            {
+              "name": "verifier",
+              "type": "Address"
+            },
+            {
+              "name": "token",
+              "type": "Address"
+            }
+          ],
+          "hasReturn": false
+        },
+        {
+          "name": "create_chest_in_set",
+          "parameters": [
+            {
+              "name": "creator",
+              "type": "Address"
+            },
+            {
+              "name": "set_id",
+              "type": "U64"
+            },
+            {
+              "name": "fingerprint",
+              "type": "BytesN<32>"
+            },
+            {
+              "name": "token",
+              "type": "Address"
+            },
+            {
+              "name": "prize",
+              "type": "I128"
+            },
+            {
+              "name": "max_claims",
+              "type": "U32"
+            },
+            {
+              "name": "deadline",
+              "type": "U64"
+            }
+          ],
+          "hasReturn": true
+        }
+      ],
+      "udts": [
+        {
+          "kind": "struct",
+          "name": "Chest",
+          "fields": [
+            {
+              "name": "claims",
+              "type": "U32"
+            },
+            {
+              "name": "closed",
+              "type": "Bool"
+            },
+            {
+              "name": "creator",
+              "type": "Address"
+            },
+            {
+              "name": "deadline",
+              "type": "U64"
+            },
+            {
+              "name": "fingerprint",
+              "type": "BytesN<32>"
+            },
+            {
+              "name": "group_id",
+              "type": "U64"
+            },
+            {
+              "name": "max_claims",
+              "type": "U32"
+            },
+            {
+              "name": "prize",
+              "type": "I128"
+            },
+            {
+              "name": "token",
+              "type": "Address"
+            }
+          ]
+        },
+        {
+          "kind": "struct",
+          "name": "Proof",
+          "fields": [
+            {
+              "name": "a",
+              "type": "BytesN<64>"
+            },
+            {
+              "name": "b",
+              "type": "BytesN<128>"
+            },
+            {
+              "name": "c",
+              "type": "BytesN<64>"
+            }
+          ]
+        },
+        {
+          "kind": "union",
+          "name": "DataKey",
+          "cases": [
+            {
+              "name": "Verifier",
+              "valueTypes": []
+            },
+            {
+              "name": "Token",
+              "valueTypes": []
+            },
+            {
+              "name": "NextId",
+              "valueTypes": []
+            },
+            {
+              "name": "Chest",
+              "valueTypes": [
+                "U64"
+              ]
+            },
+            {
+              "name": "Nullifier",
+              "valueTypes": [
+                "BytesN<32>"
+              ]
+            },
+            {
+              "name": "Claimed",
+              "valueTypes": [
+                "U64",
+                "Address"
+              ]
+            },
+            {
+              "name": "SetOwner",
+              "valueTypes": [
+                "U64"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "execution": {
+      "vectorsExecuted": 69,
+      "broadcastTransactions": 4,
+      "transactionsWithHash": 4,
+      "verificationTransactions": [
+        {
+          "functionName": "get_chest",
+          "vectorName": "chest_id::ONE",
+          "broadcasted": true,
+          "hash": "2fcc10c354903326a18eb409b4145e318fb40b1a2b83e68752e3ac4653692229",
+          "ledger": 6049251,
+          "explorerUrl": "https://stellar.expert/explorer/testnet/tx/2fcc10c354903326a18eb409b4145e318fb40b1a2b83e68752e3ac4653692229"
+        },
+        {
+          "functionName": "create_set",
+          "vectorName": "creator::RANDOM_ADDR_A",
+          "broadcasted": true,
+          "hash": "8784f46e0353387a7f50689a3fe7946f7e9bb831a7fb134cc0fa573a67d097ed",
+          "ledger": 6049252,
+          "explorerUrl": "https://stellar.expert/explorer/testnet/tx/8784f46e0353387a7f50689a3fe7946f7e9bb831a7fb134cc0fa573a67d097ed"
+        }
+      ]
+    },
+    "summary": {
+      "totalFindings": 0,
+      "bySeverity": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "info": 0,
+        "preconditionFail": 0
+      },
+      "findingsBySignal": {}
+    },
+    "findings": []
+  },
+  "verifier": {
+    "schemaVersion": "1.0.0",
+    "reportId": "kyf-20261203T035221Z-6876d791",
+    "generatedAt": "2026-12-03T03:52:21.168Z",
+    "tool": {
+      "name": "kuyfi",
+      "version": "0.1.0"
+    },
+    "target": {
+      "contractId": "CCV2LVDWZFD5OV6SKO3IEOVCNWRZSXTZ2PDTTOSKR6RU7RISFOTJYSXV",
+      "network": "testnet",
+      "rpcUrl": "https://soroban-testnet.stellar.org",
+      "bytecodeSize": 8320
+    },
+    "scan": {
+      "totalFunctions": 2,
+      "functions": [
+        {
+          "name": "verify_proof",
+          "parameters": [
+            {
+              "name": "proof",
+              "type": "Proof"
+            },
+            {
+              "name": "public_inputs",
+              "type": "Vec<BytesN<32>>"
+            }
+          ],
+          "hasReturn": true
+        },
+        {
+          "name": "vk_fingerprint",
+          "parameters": [],
+          "hasReturn": true
+        }
+      ],
+      "udts": [
+        {
+          "kind": "struct",
+          "name": "Proof",
+          "fields": [
+            {
+              "name": "a",
+              "type": "BytesN<64>"
+            },
+            {
+              "name": "b",
+              "type": "BytesN<128>"
+            },
+            {
+              "name": "c",
+              "type": "BytesN<64>"
+            }
+          ]
+        },
+        {
+          "kind": "struct",
+          "name": "VerificationKey",
+          "fields": [
+            {
+              "name": "alpha",
+              "type": "BytesN<64>"
+            },
+            {
+              "name": "beta",
+              "type": "BytesN<128>"
+            },
+            {
+              "name": "delta",
+              "type": "BytesN<128>"
+            },
+            {
+              "name": "gamma",
+              "type": "BytesN<128>"
+            },
+            {
+              "name": "ic",
+              "type": "Vec<BytesN<64>>"
+            }
+          ]
+        }
+      ]
+    },
+    "execution": {
+      "vectorsExecuted": 9,
+      "broadcastTransactions": 0,
+      "transactionsWithHash": 0,
+      "verificationTransactions": []
+    },
+    "summary": {
+      "totalFindings": 0,
+      "bySeverity": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "info": 0,
+        "preconditionFail": 0
+      },
+      "findingsBySignal": {}
+    },
+    "findings": []
+  }
+}

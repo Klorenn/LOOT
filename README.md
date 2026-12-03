@@ -183,7 +183,19 @@ console.log(fingerprintHex, CONTRACTS.chest, CONTRACTS.xlm);
 
 ## Contracts
 
-**Mainnet** · from [`deployments/registry-mainnet.json`](deployments/registry-mainnet.json)
+**Mainnet, registry v2 (open creation)** · from [`deployments/registry-v2-mainnet.json`](deployments/registry-v2-mainnet.json) and [`deployments/verifier-mainnet.json`](deployments/verifier-mainnet.json)
+
+Built by the reproducible release [`contracts-v0.1.0`](https://github.com/Klorenn/LOOT/releases) (GitHub Actions, build attestation) and shown as source-verified on stellar.expert. The verifier's verifying key comes from the [multi-party ceremony](circuits/ceremony/multiparty-2026-12/TRANSCRIPT.md).
+
+| Contract | ID | Wasm sha256 |
+|---|---|---|
+| Chest registry v2 | [`CDPSTFC4LEYHR2UEPK3APZCJQJNPY6XEPWCWVPKRBYUCNDTUR2G7JETD`](https://stellar.expert/explorer/public/contract/CDPSTFC4LEYHR2UEPK3APZCJQJNPY6XEPWCWVPKRBYUCNDTUR2G7JETD) | `27e89b64277bd4179af56d69e27a379dfc9433c832f9c476baee49a424e0633c` |
+| Verifier (ceremony key) | [`CBYK5HUBYYZ4X7ZK2DPDS3Y7VK2WD7QXM4V7UUJMSHFMFMRFBP7RW6RJ`](https://stellar.expert/explorer/public/contract/CBYK5HUBYYZ4X7ZK2DPDS3Y7VK2WD7QXM4V7UUJMSHFMFMRFBP7RW6RJ) | `ee6eb34a90fd27df4faeb927f1ba497078fb6f7932f29d04fdba9e4eac5afee4` |
+| Prize token (native XLM SAC) | `CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA` | |
+
+Verifying key fingerprint (`vk_fingerprint()` on-chain): `79408e0a231b5e2c6c2e82e68ea6007ee33f79a818ab92cca6bda4141e98aa9e`. Security evidence: [Scout report](circuits/ceremony/multiparty-2026-12/SCOUT-REPORT.md), [maintainer security review](circuits/ceremony/multiparty-2026-12/SECURITY-REVIEW.md) (not an independent audit), [testnet dry-run](circuits/ceremony/multiparty-2026-12/TESTNET-DRYRUN.md), [Kuyfi scan](circuits/ceremony/multiparty-2026-12/KUYFI-REPORT.md).
+
+**Mainnet, registry v1 (closed beta)** · from [`deployments/registry-mainnet.json`](deployments/registry-mainnet.json)
 
 | Contract | ID |
 |---|---|
