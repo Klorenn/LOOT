@@ -21,6 +21,8 @@ import { decideSponsor, relayerBalance, reserveFee } from "@/lib/relay-limits";
 import { withRpcUrl } from "@/lib/rpc";
 import { relayLimit } from "@/lib/rate-limit";
 import { relayGate } from "@/lib/relay-gate";
+import { blobMarkerStore, chestClaimQuota, gateDenial } from "@/lib/persistent-limit";
+import { sponsorPrizeError } from "@/lib/claim-sponsor";
 import { openV2, testnetFeatures } from "@/lib/testnet-features";
 import { inclusionFee } from "@/lib/inclusion-fee";
 import { checkRelayerBalance } from "@/lib/relayer-alert";
@@ -152,6 +154,15 @@ export async function POST(req: NextRequest) {
     if (reg.version !== 2 && (preparing || body.signedAuthEntry)) {
       return NextResponse.json({ error: "this chest does not take a wallet signature" }, { status: 400 });
     }
+    // Mainnet: v2 chests are created permissionlessly, so only those paying a real prize per claim are sponsored
+    // (prize from get_chest above). A per-chest daily quota of verified claims follows the signature check.
+    if (c.IS_MAINNET && reg.version === 2) {
+      const tooSmall = sponsorPrizeError(chest.prize);
+      if (tooSmall) {
+        await gate.release();
+        return NextResponse.json(tooSmall, { status: 403 });
+      }
+    }
     // Registry v2: require_auth runs the recipient's own auth code inside the tx the relayer pays for. Only G
     // accounts and the canonical passkey wallet wasm are sponsored (lib/claim-recipient.ts).
     if (reg.version === 2 && !StrKey.isValidEd25519PublicKey(body.recipient)) {
@@ -193,6 +204,17 @@ export async function POST(req: NextRequest) {
           { error: `bad wallet signature: ${e instanceof Error ? e.message : "invalid"}`, code: "bad_auth" },
           { status: 400 },
         );
+      }
+    }
+
+    // Mainnet v2: cap on sponsored claims per chest per day (counted after the wallet signature is verified, so junk
+    // requests cannot burn another chest's quota).
+    if (c.IS_MAINNET && reg.version === 2) {
+      const q = await chestClaimQuota({ store: blobMarkerStore, net: c.net, ref: chestId });
+      if (!q.ok) {
+        await gate.release();
+        const d = gateDenial(q.reason);
+        return NextResponse.json(d.body, { status: d.status, headers: d.retryAfter ? { "retry-after": d.retryAfter } : undefined });
       }
     }
 

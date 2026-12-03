@@ -16,6 +16,12 @@ const conf = {
 const gate = vi.fn();
 const readChest = vi.fn();
 const wasmHash = vi.fn();
+const quota = vi.fn();
+let realAuth = true;
+vi.mock("@/lib/persistent-limit", async (orig) => ({
+  ...(await orig<typeof import("@/lib/persistent-limit")>()),
+  chestClaimQuota: (...a: unknown[]) => quota(...a),
+}));
 vi.mock("@/lib/cfg", () => ({ cfg: async () => conf }));
 vi.mock("@/lib/relay-gate", () => ({ relayGate: (...a: unknown[]) => gate(...a) }));
 vi.mock("@/lib/rate-limit", () => ({ relayLimit: () => false }));
@@ -29,10 +35,14 @@ vi.mock("@/lib/claim-recipient", async (orig) => ({
 }));
 
 const prepare = vi.fn();
-vi.mock("@findloot/chest", async (orig) => ({
-  ...(await orig<typeof import("@findloot/chest")>()),
-  prepareClaimAuth: (...a: unknown[]) => prepare(...a),
-}));
+vi.mock("@findloot/chest", async (orig) => {
+  const real = await orig<typeof import("@findloot/chest")>();
+  return {
+    ...real,
+    prepareClaimAuth: (...a: unknown[]) => prepare(...a),
+    checkClaimAuthEntry: (...a: Parameters<typeof real.checkClaimAuthEntry>) => (realAuth ? real.checkClaimAuthEntry(...a) : ({ signed: true } as never)),
+  };
+});
 
 import { POST } from "@/app/api/claim/route";
 import { WALLET_WASM_HASH } from "@/lib/network";
@@ -53,7 +63,9 @@ describe("/api/claim v2 flow guards", () => {
   beforeEach(() => {
     conf.IS_MAINNET = false;
     gate.mockReset().mockResolvedValue({ ok: false, res: NextResponse.json({ code: "rate_limited" }, { status: 429 }) });
-    readChest.mockReset().mockResolvedValue({ token: "SAC", creator: "G" });
+    readChest.mockReset().mockResolvedValue({ token: "SAC", creator: "G", prize: BigInt(1e7) });
+    quota.mockReset().mockResolvedValue({ ok: true, release: async () => undefined });
+    realAuth = true;
     wasmHash.mockReset();
   });
 
@@ -75,6 +87,76 @@ describe("/api/claim v2 flow guards", () => {
     conf.IS_MAINNET = true;
     expect((await POST(req(body()))).status).toBe(429);
     expect(gate).toHaveBeenCalled();
+  });
+
+  describe("mainnet open v2: sponsorship rules", () => {
+    const ok = { ok: true, release: async () => undefined };
+    beforeEach(() => {
+      conf.IS_MAINNET = true;
+      gate.mockResolvedValue(ok);
+      prepare.mockReset();
+      prepare.mockResolvedValue({ authEntry: "AAAA", latestLedger: 1, validUntilLedger: 61 });
+    });
+
+    it("a v1 chest is still refused by the allow-list (full path, gate and chest read happen)", async () => {
+      const r = await POST(req(body({ chestId: 5, phase: undefined })));
+      expect(r.status).toBe(403);
+      expect((await r.json()).error).toMatch(/not enabled/);
+      expect(gate).toHaveBeenCalled();
+      expect(readChest).toHaveBeenCalledWith(5);
+    });
+
+    it("a v2 chest is allowed through the full path up to the wallet-signature step", async () => {
+      const r = await POST(req(body()));
+      expect(r.status).toBe(200);
+      expect((await r.json()).authEntry).toBe("AAAA");
+      expect(readChest).toHaveBeenCalledWith(V2_REF);
+    });
+
+    it("a v2 chest paying less than 0.1 XLM per claim is not sponsored (prize read from the chain)", async () => {
+      readChest.mockResolvedValue({ token: "SAC", creator: "G", prize: BigInt(1e6) - BigInt(1) });
+      const r = await POST(req(body()));
+      expect(r.status).toBe(403);
+      expect((await r.json()).code).toBe("prize_too_small");
+      expect(prepare).not.toHaveBeenCalled();
+    });
+
+    it("exactly 0.1 XLM per claim is sponsored; the minimum is env-configurable", async () => {
+      readChest.mockResolvedValue({ token: "SAC", creator: "G", prize: BigInt(1e6) });
+      expect((await POST(req(body()))).status).toBe(200);
+      process.env.MIN_SPONSORED_PRIZE_XLM_MAINNET = "0.5";
+      try {
+        expect((await POST(req(body()))).status).toBe(403);
+      } finally {
+        delete process.env.MIN_SPONSORED_PRIZE_XLM_MAINNET;
+      }
+    });
+
+    it("testnet does not apply the minimum prize", async () => {
+      conf.IS_MAINNET = false;
+      readChest.mockResolvedValue({ token: "SAC", creator: "G", prize: BigInt(1) });
+      expect((await POST(req(body()))).status).toBe(200);
+    });
+
+    it("the per-chest sponsored-claim quota is taken only for a verified signed claim, and refuses when spent", async () => {
+      // prepare and a bad wallet signature never consume the quota
+      expect((await POST(req(body()))).status).toBe(200);
+      expect((await POST(req(body({ phase: undefined, signedAuthEntry: "AAAA" })))).status).toBe(400);
+      expect(quota).not.toHaveBeenCalled();
+      // verified signature + spent quota: 429 before anything is sent
+      realAuth = false;
+      quota.mockResolvedValue({ ok: false, reason: "chest_quota" });
+      const r = await POST(req(body({ phase: undefined, signedAuthEntry: "AAAA" })));
+      expect(r.status).toBe(429);
+      expect((await r.json()).code).toBe("chest_claim_quota");
+      expect(quota).toHaveBeenCalledWith(expect.objectContaining({ net: conf.net, ref: V2_REF }));
+    });
+
+    it("quota store down: fails closed with 503", async () => {
+      realAuth = false;
+      quota.mockResolvedValue({ ok: false, reason: "unavailable" });
+      expect((await POST(req(body({ phase: undefined, signedAuthEntry: "AAAA" })))).status).toBe(503);
+    });
   });
 
   it("testnet v1 chest: phase is refused before the gate and before any RPC", async () => {
