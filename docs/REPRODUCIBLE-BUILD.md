@@ -47,7 +47,7 @@ release asset wins, and you should find out why before the deploy (toolchain, CL
 Hashes from older local builds (for example `87d25664...` for the testnet registry v2, `88b24f39...` in `docs/REGISTRY-V2.md`) came from
 other toolchains or flags and are not the reference. The only valid hash for mainnet is the one of the release asset.
 The verifier `8df17eda...` was built with plain `cargo build` (see `docs/MAINNET-REGISTRY.md`); the CI build uses `stellar contract build --optimize`
-and a new vk, so the post-ceremony verifier will have a different hash.
+and a new vk (2026-12 multiparty key), so the post-ceremony verifier has a different hash (the released one is pending: set after the `contracts-vX.Y.Z` build).
 
 ## Verifier vk: where it comes from
 
@@ -56,29 +56,29 @@ The verifier is generated code. `contracts/verifier-mainnet/src/lib.rs` holds th
 (`soroban-verifier-gen-core 0.4.3`) and the `vk_sha256` of the source `verification_key.json`. The generator is not vendored in this repo.
 
 **Recipe (verified 2026-11-18):** this exact command reproduces the committed `contracts/verifier-mainnet` byte for byte
-(`src/lib.rs`, `verifier-manifest.json` and `Cargo.toml` identical) from the 2026-10-26 ceremony files:
+(`src/lib.rs`, `verifier-manifest.json` and `Cargo.toml` identical) from the 2026-10-26 (historical, single-contributor) ceremony files; the committed crate now holds the 2026-12 multiparty key, see below:
 ```bash
 cargo install --locked soroban-verifier-gen --version 0.4.3
 C=circuits/ceremony/release-2026-10-26
 soroban-verifier-gen --vk $C/verification_key.json --proof $C/proof.json --public $C/public.json \
   --out /tmp/verifier-gen --crate-name chestzk-verifier
-diff -r /tmp/verifier-gen contracts/verifier-mainnet   # only Cargo.lock and rust-toolchain.toml are extra in the repo
+diff -r /tmp/verifier-gen circuits/ceremony/release-2026-10-26/verifier   # the 2026-10 crate is frozen there; contracts/verifier-mainnet now has the 2026-12 key
 ```
 `--proof`/`--public` embed a real proof as test vectors (`verifies_embedded_test_vectors`). Without them the vk constants are
 identical but the test vectors are missing. Note: the manifest's `vk_sha256` is computed by the generator over the parsed vk,
 not the raw file bytes, so it does not equal `shasum` of `verification_key.json`; compare it with a fresh generator run instead.
 
-After the ceremony, run the same command with `C=circuits/ceremony/multiparty-2026-12`, after producing `proof.json` and
+For the current key (done in PR #22, `contracts/verifier-mainnet` regenerated, new `vk_sha256` `79408e0a231b5e2c6c2e82e68ea6007ee33f79a818ab92cca6bda4141e98aa9e`), the same command is run with `C=circuits/ceremony/multiparty-2026-12`, after producing `proof.json` and
 `public.json` with the final zkey (`snarkjs groth16 prove chest_final.zkey <witness.wtns> proof.json public.json`, from the
 same circuit input used for the October fixture). Copy the output over `contracts/verifier-mainnet` (keep `Cargo.lock` and
 `rust-toolchain.toml`) and run `cargo test` there.
 
 ## After the ceremony (order matters)
 
-1. `bash scripts/ceremony/finalize.sh` (beacon, `chest_final.zkey`, `verification_key.json`, `BEACON.md`).
-2. Regenerate the verifier from `verification_key.json` (section above) and run its tests.
-3. Refresh anything pinned to the old vk (registry integration fixture `contracts/chest/fixtures/chestzk_verifier_ceremony.wasm` and its proofs, app zkey).
-4. Commit to `main`, tag `contracts-vX.Y.Z`, wait for the workflow, record the two sha256 values.
+1. DONE (PR #22): `bash scripts/ceremony/finalize.sh` (beacon, `chest_final.zkey`, `verification_key.json`, `BEACON.md`), output in `circuits/ceremony/multiparty-2026-12/`.
+2. DONE (PR #22): verifier regenerated from `verification_key.json` (section above), tests pass.
+3. DONE for the contracts (PR #22): registry integration fixture `contracts/chest/fixtures/chestzk_verifier_ceremony.wasm` and its proofs. PENDING until deploy: app zkey and app config (they switch with the mainnet deploy).
+4. PENDING: commit to `main`, tag `contracts-vX.Y.Z`, wait for the workflow, record the two sha256 values.
 5. Deploy the RELEASED wasm files (download from the release; do not rebuild): `stellar contract upload --wasm <file>` and deploy from the resulting hash.
 6. Check, per contract, that the on-chain hash equals the release hash:
    ```bash

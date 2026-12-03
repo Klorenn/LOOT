@@ -1,7 +1,8 @@
 #![cfg(test)]
-//! Registry + REAL verifier contract (ceremony wasm, sha256 8df17eda...05b5) + REAL Groth16 proof.
+//! Registry + REAL verifier contract (fixture wasm sha256 ced16c9b...be56, built from `contracts/verifier-mainnet`,
+//! multiparty-2026-12 ceremony key, vk_fingerprint 79408e0a...aa9e) + REAL Groth16 proof.
 //! No mock verifier here. The proof and its public inputs come from
-//! `scripts/gen-real-proof-fixture.mjs` (dummy answer, ceremony zkey, group id 1).
+//! `scripts/gen-real-proof-fixture.mjs` (dummy answer, multiparty-2026-12 zkey, group id 1).
 
 use super::*;
 use crate::fixture_real_proof as fx;
