@@ -15,8 +15,26 @@ npm i @findloot/sdk
 ```ts
 import { networks } from "@findloot/sdk";
 networks.testnet; // passphrase, rpcUrl, horizonUrl, registryV2, verifier, xlm
-networks.mainnet; // registryV2 and verifier are null until deployment: calls that need them throw a clear error
+networks.mainnet; // registry v2 + verifier live on Stellar mainnet (real XLM: start small)
 ```
+
+| network | registry v2 | verifier |
+| --- | --- | --- |
+| testnet | `CDCUQY2EI3D64YNMHULCIEQE2P4KOCZ2ZTQALZB3GZYPBY5JNQ7WDPMI` | `CCFHJHU2DSVEYXRH7JE457654JB7N2RKDG5A5HJCKT42PZS3ZMMIZPTV` |
+| mainnet | `CDPSTFC4LEYHR2UEPK3APZCJQJNPY6XEPWCWVPKRBYUCNDTUR2G7JETD` | `CBYK5HUBYYZ4X7ZK2DPDS3Y7VK2WD7QXM4V7UUJMSHFMFMRFBP7RW6RJ` (vk sha256 `79408e0a...98aa9e`) |
+
+### Proving key per network
+
+Each verifier embeds the verification key of one ceremony, so the proving key (zkey) must match the network.
+`claimChest` uses `provingAssets(network)` when you omit `wasm` / `zkey`:
+
+| network | default zkey | sha256 |
+| --- | --- | --- |
+| mainnet | `https://www.findloot.xyz/zk/mainnet-v2/chest_final.zkey` (multi-party ceremony) | `aae29cb3...b32a0` |
+| testnet | `https://www.findloot.xyz/zk/mainnet/chest_final.zkey` (earlier ceremony) | `5ff4aeb2...5db2` |
+
+The wasm (`https://www.findloot.xyz/zk/chest.wasm`) is the same everywhere. Pass `wasm` / `zkey` (path, URL or bytes)
+to override, e.g. to self-host. A zkey from the wrong ceremony fails on-chain with `InvalidProof`.
 
 ## Quickstart: Node (claim a chest)
 
@@ -29,8 +47,8 @@ const { hash } = await claimChest({
   chestId: 120n,                 // or chestRef: 1_000_000_120
   answer: "The Third Door",      // normalized for you
   salt, kdf,                     // off-chain chest metadata, see "kdf and salt" below
-  wasm: "./chest.wasm",          // path, URL or Uint8Array
-  zkey: "./chest_final.zkey",
+  // wasm / zkey default to the network's assets (see "Proving key per network"); path, URL or Uint8Array to override
+  // wasm: "./chest.wasm", zkey: "./chest_final.zkey",
   recipientKeypair: Keypair.fromSecret(process.env.SECRET!),
 });
 ```
@@ -81,7 +99,8 @@ const r = await proveClaim({
   answer, salt, kdf, groupId,          // groupId = chest.group_id from the registry
   recipient: walletAddress,
   wasm: "/zk/chest.wasm",              // relative URLs are fetched by snarkjs
-  zkey: "/zk/mainnet/chest_final.zkey",
+  zkey: "/zk/mainnet-v2/chest_final.zkey", // mainnet registry v2; testnet uses /zk/mainnet/chest_final.zkey
+  // or: const { wasm, zkey } = provingAssets("mainnet")
 });
 // r.proof {a,b,c}, r.nullifier, r.publicSignals: pass to registry.claim, or to prepareClaimAuth / signClaimAuthEntry
 // (SEP-43 wallets sign the auth-entry preimage via the SigningCallback form).

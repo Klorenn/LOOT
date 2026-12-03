@@ -11,7 +11,7 @@ import {
   claimArgsToScVals,
   type ClaimArgs,
 } from "./claim-auth.js";
-import { requireMainnetDeployment, resolveNetwork, type NetworkConfig, type NetworkName } from "./config.js";
+import { provingAssets, requireMainnetDeployment, resolveNetwork, type NetworkConfig, type NetworkName } from "./config.js";
 import { tryChestError } from "./errors.js";
 import { parseKdf, type Kdf } from "./kdf.js";
 import { proveClaim, type Asset, type ProveClaimResult } from "./proof.js";
@@ -30,9 +30,9 @@ export type ClaimChestInput = {
   salt: bigint | string;
   /** Chest kdf tag, OFF-CHAIN, same metadata. Absent = "v1". */
   kdf?: Kdf | string | null;
-  /** Circuit assets (ceremony wasm + zkey): path, URL or bytes. */
-  wasm: Asset;
-  zkey: Asset;
+  /** Circuit assets: path, URL or bytes. Default: the network's assets (`provingAssets`), i.e. the zkey that matches its verifier. */
+  wasm?: Asset;
+  zkey?: Asset;
   /** Recipient keypair: signs the claim auth entry and receives the prize. */
   recipientKeypair?: Keypair;
   /** Alternative to a keypair: a G/C address plus a callback that signs the auth-entry preimage. */
@@ -79,14 +79,15 @@ export async function claimChest(i: ClaimChestInput): Promise<ClaimChestResult> 
     const groupId = BigInt(chest.group_id);
 
     i.onStage?.("prove");
+    const defaults = provingAssets(net);
     const prove = await proveClaim({
       answer: i.answer,
       salt: i.salt,
       kdf: i.kdf,
       groupId,
       recipient,
-      wasm: i.wasm,
-      zkey: i.zkey,
+      wasm: i.wasm ?? defaults.wasm,
+      zkey: i.zkey ?? defaults.zkey,
     });
 
     i.onStage?.("auth");
