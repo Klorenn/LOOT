@@ -30,6 +30,27 @@ zero-knowledge proof bound to their own address, so a bot can't copy the answer.
 
 ---
 
+## For reviewers: check every deliverable
+
+Instawards sprint (ends 2026-12-05). Full status and gaps: [docs/FINAL-REPORT.md](docs/FINAL-REPORT.md). Limitations: [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
+
+| Claim | Check it here |
+|---|---|
+| Multi-party ceremony with an announced beacon | [TRANSCRIPT.md](circuits/ceremony/multiparty-2026-12/TRANSCRIPT.md), [BEACON.md](circuits/ceremony/multiparty-2026-12/BEACON.md) |
+| Verifier from the ceremony key on mainnet, `vk_fingerprint()` = transcript | [`CBYK5HUB…6RJ`](https://stellar.expert/explorer/public/contract/CBYK5HUBYYZ4X7ZK2DPDS3Y7VK2WD7QXM4V7UUJMSHFMFMRFBP7RW6RJ) |
+| Registry v2 on mainnet, source-verified, wasm hashes | [`CDPSTFC4…JETD`](https://stellar.expert/explorer/public/contract/CDPSTFC4LEYHR2UEPK3APZCJQJNPY6XEPWCWVPKRBYUCNDTUR2G7JETD), [Contracts](#contracts) |
+| Anyone can create a chest; one created by an outside wallet | [week3-external-creator.md](docs/evidence/week3-external-creator.md) |
+| Over 50 XLM and over 30 days rejected on mainnet | [week4-mainnet-negative-txs.md](docs/evidence/week4-mainnet-negative-txs.md) |
+| Stolen proof rejected on mainnet (`InvalidProof`) | [week4-mainnet-negative-txs.md](docs/evidence/week4-mainnet-negative-txs.md) |
+| Mainnet claim from the widget demo page | [week4-widget-mainnet-claim.md](docs/evidence/week4-widget-mainnet-claim.md) |
+| SDK and widget claims on testnet | [week3-testnet-claims.md](docs/evidence/week3-testnet-claims.md) |
+| `@findloot/sdk@0.2.0`, `@findloot/widget@0.1.0` on npm | [sdk](https://www.npmjs.com/package/@findloot/sdk/v/0.2.0), [widget](https://www.npmjs.com/package/@findloot/widget/v/0.1.0) |
+| CI: negative tests on the ceremony fixture, e2e, Scout | [CI run](https://github.com/Klorenn/LOOT/actions/runs/47039972040), [SCOUT-REPORT.md](circuits/ceremony/multiparty-2026-12/SCOUT-REPORT.md) |
+| Review, Kuyfi scan, testnet dry-run | [week2-close.md](docs/evidence/week2-close.md) |
+| Mainnet exposure | [exposure-2026-12-03.md](docs/evidence/exposure-2026-12-03.md) |
+
+---
+
 ## What is Loot
 
 A community posts a riddle with a prize. Someone solves it, and a bot watching the network copies the answer and claims first. **Loot fixes that.**
@@ -274,9 +295,10 @@ Optional: `RELAYER_BASE_URL` / `RELAYER_API_KEY` for [OpenZeppelin Channels](htt
 - [x] Passkey smart wallets, gasless claims, creator panel, attack mode
 - [x] `@findloot/sdk` published on npm
 - [x] Mainnet with prize caps
-- [ ] More tests and an internal security review of the circuit and contracts
+- [x] Multi-party trusted setup ceremony, Scout in CI, agent review and Kuyfi scan of registry v2
 - [ ] External audit of the circuit and verifier
-- [ ] Embeddable widget and a full creator panel
+- [x] Embeddable widget (`@findloot/widget`) and registry v2 with open creation on mainnet
+- [ ] Full creator panel
 - [ ] Pilots with Stellar events and communities
 
 ## Team
