@@ -1,0 +1,44 @@
+name: widget-demo-pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "examples/widget-demo/**"
+      - ".github/workflows/widget-demo-pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  # Testnet chest ref shown by the hosted demo. PLACEHOLDER: confirm it is a live TESTNET chest on findloot.xyz.
+  TESTNET_CHEST: "6"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build testnet-only copy of the demo
+        run: bash examples/widget-demo/build-pages.sh _site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
