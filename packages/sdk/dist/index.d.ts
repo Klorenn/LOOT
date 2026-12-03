@@ -2,8 +2,8 @@
  * Loot SDK v2: create, read and claim ZK puzzle chests on Stellar (registry v2, XLM).
  * See the README for Node and browser quickstarts.
  */
-export { networks, LEGACY_V1, resolveNetwork, requireMainnetDeployment } from "./config.js";
-export type { NetworkConfig, NetworkName } from "./config.js";
+export { networks, LEGACY_V1, resolveNetwork, requireMainnetDeployment, provingAssets } from "./config.js";
+export type { NetworkConfig, NetworkName, ProvingAssets } from "./config.js";
 export { normalizeAnswer, answerToField, randomSalt } from "./answer.js";
 export { ARGON2ID_V1, KDF_ARGON2ID_V1, UnknownKdfError, argon2idAnswerField, deriveAnswerField, parseKdf, saltBytes, } from "./kdf.js";
 export type { Kdf } from "./kdf.js";

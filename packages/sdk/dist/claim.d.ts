@@ -14,9 +14,9 @@ export type ClaimChestInput = {
     salt: bigint | string;
     /** Chest kdf tag, OFF-CHAIN, same metadata. Absent = "v1". */
     kdf?: Kdf | string | null;
-    /** Circuit assets (ceremony wasm + zkey): path, URL or bytes. */
-    wasm: Asset;
-    zkey: Asset;
+    /** Circuit assets: path, URL or bytes. Default: the network's assets (`provingAssets`), i.e. the zkey that matches its verifier. */
+    wasm?: Asset;
+    zkey?: Asset;
     /** Recipient keypair: signs the claim auth entry and receives the prize. */
     recipientKeypair?: Keypair;
     /** Alternative to a keypair: a G/C address plus a callback that signs the auth-entry preimage. */

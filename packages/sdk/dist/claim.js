@@ -2,7 +2,7 @@ import { Operation, TransactionBuilder } from "@stellar/stellar-sdk";
 import { Server } from "@stellar/stellar-sdk/rpc";
 import { Buffer } from "buffer";
 import { buildClaimTxWithAuth, checkClaimAuthEntry, prepareClaimAuth, sendAndWait, signClaimAuthEntry, AUTH_VALID_LEDGERS, claimArgsToScVals, } from "./claim-auth.js";
-import { requireMainnetDeployment, resolveNetwork } from "./config.js";
+import { provingAssets, requireMainnetDeployment, resolveNetwork } from "./config.js";
 import { tryChestError } from "./errors.js";
 import { parseKdf } from "./kdf.js";
 import { proveClaim } from "./proof.js";
@@ -43,14 +43,15 @@ export async function claimChest(i) {
         const chest = (await reader.get_chest({ chest_id: chestId })).result.unwrap();
         const groupId = BigInt(chest.group_id);
         i.onStage?.("prove");
+        const defaults = provingAssets(net);
         const prove = await proveClaim({
             answer: i.answer,
             salt: i.salt,
             kdf: i.kdf,
             groupId,
             recipient,
-            wasm: i.wasm,
-            zkey: i.zkey,
+            wasm: i.wasm ?? defaults.wasm,
+            zkey: i.zkey ?? defaults.zkey,
         });
         i.onStage?.("auth");
         const server = new Server(rpcUrl, { allowHttp: rpcUrl.startsWith("http://") });
