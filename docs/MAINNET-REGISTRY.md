@@ -4,7 +4,9 @@ Mainnet runs on the REGISTRY contract (`contracts/chest`) with the post-ceremony
 deployed by script; the sample chest is created by Pau from `/create` on the mainnet site (30 claims x 1 XLM, with an expiry).
 
 ## Verifier (ceremony)
-`contracts/verifier-mainnet/` is a copy of `circuits/ceremony/release-2026-10-26/verifier` (ceremony VK). It must be built like the
+`contracts/verifier-mainnet/` now holds the verifier generated from the 2026-12 multiparty ceremony key
+(`circuits/ceremony/multiparty-2026-12`, PR #22); the 2026-10 single-contributor verifier deployed below came from
+`circuits/ceremony/release-2026-10-26/verifier` (frozen). The historical 2026-10 build was done like the
 release, with plain cargo, NOT `stellar contract build` (that changes the wasm bytes):
 
 ```bash

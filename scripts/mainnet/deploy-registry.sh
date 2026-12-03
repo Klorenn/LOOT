@@ -17,7 +17,7 @@
 #                           deployments/verifier-mainnet.json). The expected verifier id, wasm sha256 and vk_fingerprint
 #                           come from it; the on-chain verifier must match all three or the run is refused.
 #   LEGACY_OCT_VERIFIER=1   mainnet only: ignore the record and use the 2026-10 single-contributor verifier pinned below
-#                           (CALYISOE..., wasm 8df17eda..., manifest circuits/ceremony/release-2026-10-26).
+#                           (CALYISOE..., wasm 8df17eda..., frozen manifest circuits/ceremony/release-2026-10-26/verifier/verifier-manifest.json).
 #   MAINNET_VERIFIER_ID     optional sanity check: must equal the verifier id of the record (or of the legacy pin).
 #   RELEASE_TAG             GitHub release from .github/workflows/release-wasm.yml holding the registry wasm.
 #                           REQUIRED with --execute: the wasm is downloaded from that release and its build
@@ -64,7 +64,7 @@ NATIVE_SAC="CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA"
 # LEGACY: the 2026-10 single-contributor verifier already on mainnet (only used with LEGACY_OCT_VERIFIER=1).
 LEGACY_VERIFIER_ID="CALYISOENO2N4575DWF2K2PHB5UAEHCWI5ZJCZXYNHC4OXYHJWVBGZKY"
 LEGACY_VERIFIER_WASM_SHA256="8df17eda8f2f901a9636804e0e173586723420d38af6407974218b53f98905b5"
-LEGACY_MANIFEST="contracts/verifier-mainnet/verifier-manifest.json"   # copy of circuits/ceremony/release-2026-10-26/verifier manifest
+LEGACY_MANIFEST="circuits/ceremony/release-2026-10-26/verifier/verifier-manifest.json"   # frozen 2026-10 manifest, byte-identical to the pre-0270b22 contracts/verifier-mainnet one (vk_sha256 3889d2e9...070ef); contracts/verifier-mainnet now holds the 2026-12 multiparty vk
 LEGACY_CEREMONY_DIR="circuits/ceremony/release-2026-10-26"
 if [ "$NETWORK" = mainnet ]; then
   OUT_JSON="deployments/registry-v2-mainnet.json"                 # v1 record (registry-mainnet.json) is never touched

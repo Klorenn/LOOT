@@ -4,8 +4,10 @@ Contract: `contracts/chest`. Circuit, zkey and verifier are unchanged. The contr
 
 ## Verifier ids: which is which
 
-- `CALYISOENO2N4575DWF2K2PHB5UAEHCWI5ZJCZXYNHC4OXYHJWVBGZKY` = **MAINNET** ceremony verifier.
-- `CCFHJHU2DSVEYXRH7JE457654JB7N2RKDG5A5HJCKT42PZS3ZMMIZPTV` = **TESTNET** ceremony verifier.
+- `CALYISOENO2N4575DWF2K2PHB5UAEHCWI5ZJCZXYNHC4OXYHJWVBGZKY` = **MAINNET** 2026-10 single-contributor verifier (what is on chain today).
+- `CCFHJHU2DSVEYXRH7JE457654JB7N2RKDG5A5HJCKT42PZS3ZMMIZPTV` = **TESTNET** 2026-10 single-contributor verifier.
+
+The 2026-12 multiparty-ceremony verifier (`contracts/verifier-mainnet`, vk `79408e0a...aa9e`, PR #22) is NOT deployed anywhere yet: contract id and release wasm hash are pending (set after deploy). The text below about these two ids is the 2026-10 state.
 
 Both run the same wasm (sha256 `8df17eda...05b5`) and the same verifying key (`vk_fingerprint` `3889d2e9...070ef`), but they are different contracts on different networks. Never configure one network with the other's id.
 
@@ -72,9 +74,9 @@ Signing: a demo G key signs locally; an external G wallet signs with Stellar Wal
 ## Tests
 
 - `cargo +1.91 test` in `contracts/chest`: 40 tests. 29 unit tests with a strict mock verifier (`set_expected`), 11 integration tests in `src/integration.rs`.
-- Integration tests load the REAL ceremony verifier wasm (`fixtures/chestzk_verifier_ceremony.wasm`, sha256 `8df17eda...05b5`, built from `contracts/verifier-mainnet`) and REAL Groth16 proofs. They cover: claim on a normal chest (group id = chest id), claim on a set chest (proof carries the set id), rejection on a chest of another group, recipient binding, tampered nullifier, replay, SAME address with a second playerSecret (valid proof, new nullifier) -> `AlreadyClaimed`, a second address claiming once (sybil, documented as not preventable), and a valid proof without the recipient's signature -> auth failure.
+- Integration tests load the REAL ceremony verifier wasm (`fixtures/chestzk_verifier_ceremony.wasm`, sha256 `ced16c9b...be56`, built from `contracts/verifier-mainnet` with the 2026-12 multiparty key, vk `79408e0a...aa9e`; a local fixture, not the release wasm) and REAL Groth16 proofs. They cover: claim on a normal chest (group id = chest id), claim on a set chest (proof carries the set id), rejection on a chest of another group, recipient binding, tampered nullifier, replay, SAME address with a second playerSecret (valid proof, new nullifier) -> `AlreadyClaimed`, a second address claiming once (sybil, documented as not preventable), and a valid proof without the recipient's signature -> auth failure.
 - Unit tests also check that `claim` requires exactly one auth, from the recipient, for this exact call, and that another address authorizing it is refused.
-- Fixture: `contracts/chest/fixtures/real_proof.json` (+ generated `src/fixture_real_proof.rs`). Regenerate with `node scripts/gen-real-proof-fixture.mjs` (needs `snarkjs` on PATH). It uses the existing ceremony `chest.wasm` and `chest_final.zkey` from `circuits/ceremony/release-2026-10-26/app/zk`; no setup is redone. The proofs are for dummy inputs (answer, salt and secrets are placeholders, never a real chest answer) with `chestId = 1` and dummy contract-address recipients.
+- Fixture: `contracts/chest/fixtures/real_proof.json` (+ generated `src/fixture_real_proof.rs`). Regenerate with `node scripts/gen-real-proof-fixture.mjs` (needs `snarkjs` on PATH). It uses `chest.wasm` from `circuits/ceremony/release-2026-10-26/app/zk` (circuit unchanged) and `chest_final.zkey` from `circuits/ceremony/multiparty-2026-12`; no setup is redone. The proofs are for dummy inputs (answer, salt and secrets are placeholders, never a real chest answer) with `chestId = 1` and dummy contract-address recipients.
 - `contracts/normal-chest`: 11 tests.
 - Testnet e2e: `app/scripts/e2e-claim-auth.mjs` (create chest, claim with the player's signature and the relayer paying the fee, refusal of a claim signed by someone else, second claim from the same address with a new playerSecret -> #16).
 
@@ -82,9 +84,9 @@ Signing: a demo G key signs locally; an external G wallet signs with Stellar Wal
 
 `scripts/mainnet/deploy-registry.sh` is dry-run by default and does NOT redeploy the verifier. Before and after it checks that:
 
-- the verifier is the ceremony verifier `CALYISOENO2N4575DWF2K2PHB5UAEHCWI5ZJCZXYNHC4OXYHJWVBGZKY` (other ids are refused);
-- its on-chain `vk_fingerprint()` equals `vk_sha256` in `contracts/verifier-mainnet/verifier-manifest.json` (`3889d2e9...070ef`; the verifier exposes `vk_fingerprint()`, so there is no gap);
-- its on-chain wasm sha256 equals the ceremony release `8df17eda...05b5`;
+- the verifier is the one in the `VERIFIER_RECORD` written by `scripts/mainnet/deploy-verifier.sh` for the new multiparty verifier (contract id pending: set after deploy), or, only with `LEGACY_OCT_VERIFIER=1`, the 2026-10 verifier `CALYISOENO2N4575DWF2K2PHB5UAEHCWI5ZJCZXYNHC4OXYHJWVBGZKY` (other ids are refused);
+- its on-chain `vk_fingerprint()` equals `vk_sha256` in the matching manifest: `contracts/verifier-mainnet/verifier-manifest.json` (`79408e0a...aa9e`, multiparty) or, for the legacy path, the frozen `circuits/ceremony/release-2026-10-26/verifier/verifier-manifest.json` (`3889d2e9...070ef`); the verifier exposes `vk_fingerprint()`, so there is no gap;
+- its on-chain wasm sha256 equals the expected one: the CI release wasm recorded by the verifier record (pending: set after the `contracts-vX.Y.Z` release), or `8df17eda...05b5` for the legacy path;
 - after deploy: registry `verifier()`, `token()` (native SAC `CAS3J7GY...XOWMA`) and `version()` match, otherwise it stops.
 
 It writes `deployments/registry-v2-mainnet.json` (the v1 record `registry-mainnet.json` is never touched). `scripts/mainnet/verify-registry.mjs` understands `version: 2` records.
