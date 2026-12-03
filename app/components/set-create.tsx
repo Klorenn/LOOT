@@ -14,6 +14,7 @@ import { answerBlockError } from "@/lib/answer-strength";
 import { poseidon2, fieldToHex } from "@/lib/zk";
 import { chestPath, encodeChestId } from "@/lib/chest-code";
 import { SET_LIMITS, maxSetSize, setCapError, setSaltsFragment, validateSetShape } from "@/lib/chest-set";
+import { testnetFeatures } from "@/lib/testnet-features";
 import { createdCount, runSetCreation, nextToCreate, type SetCreateDeps, type SetItem, type SetProgress } from "@/lib/chest-set-create";
 import { isV2Ref } from "@/lib/registry";
 import { confirmMeta, createChestOnChain, createSetOnChain, reserveMeta } from "@/lib/create-chest";
@@ -36,9 +37,9 @@ const emptyRow = (): Row => ({ question: "", hint: "", answer: "", prize: "1" })
  * guarantee: someone with several accounts, or calling the contract directly, can take more than one.
  */
 export function SetCreate() {
-  const { NETWORK, NETWORK_LC, CONFIG_INCOMPLETE, CAPS, IS_MAINNET, CREATE_VERSION } = useNet();
+  const { NETWORK, NETWORK_LC, CONFIG_INCOMPLETE, CAPS, IS_MAINNET, CREATE_VERSION, REGISTRY_V2 } = useNet();
   // New registry v2 set chests hash answers with argon2id (lib/kdf.ts), tagged per chest in the metadata.
-  const kdf: Kdf = !IS_MAINNET && CREATE_VERSION === 2 ? KDF_ARGON2ID_V1 : "v1";
+  const kdf: Kdf = testnetFeatures({ IS_MAINNET, REGISTRY_V2 }) && CREATE_VERSION === 2 ? KDF_ARGON2ID_V1 : "v1";
   const { player } = useSession();
   const net = IS_MAINNET ? "mainnet" : "testnet";
 

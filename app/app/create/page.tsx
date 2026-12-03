@@ -46,10 +46,10 @@ const QUIZ_WEAK_MSG =
 
 /** /create: one chest (riddle or quiz) or a set of chests (one question and one prize each). */
 export default function CreateChestPage() {
-  const { IS_MAINNET, CREATE_VERSION } = useNet();
+  const { IS_MAINNET, CREATE_VERSION, REGISTRY_V2 } = useNet();
   const [kind, setKind] = useState<"single" | "set">("single");
   // chest sets are testnet-only (lib/testnet-features.ts) and need registry v2 (on-chain sets): no toggle otherwise
-  if (!testnetFeatures({ IS_MAINNET }) || CREATE_VERSION !== 2) return <SingleChestCreate />;
+  if (!testnetFeatures({ IS_MAINNET, REGISTRY_V2 }) || CREATE_VERSION !== 2) return <SingleChestCreate />;
   return (
     <>
       <div className="mx-auto max-w-[1200px] px-6 pt-6">
@@ -88,10 +88,10 @@ const DEFAULT_PRIZE_XLM = 1;
 const DEFAULT_MAX_CLAIMS = 5;
 
 function SingleChestCreate() {
-  const { NETWORK, NETWORK_LC, CONFIG_INCOMPLETE, CAPS, IS_MAINNET, CREATE_VERSION } = useNet();
+  const { NETWORK, NETWORK_LC, CONFIG_INCOMPLETE, CAPS, IS_MAINNET, CREATE_VERSION, REGISTRY_V2 } = useNet();
   // Testnet only: weak typed answers are blocked (mainnet keeps its flow unchanged), and NEW registry v2 chests hash
   // the answer with argon2id before Poseidon (lib/kdf.ts), tagged in the metadata so older chests keep v1.
-  const testnet = testnetFeatures({ IS_MAINNET });
+  const testnet = testnetFeatures({ IS_MAINNET, REGISTRY_V2 });
   const kdf: Kdf = testnet && CREATE_VERSION === 2 ? KDF_ARGON2ID_V1 : "v1";
   const [step, setStep] = useState(0);
   const [question, setQuestion] = useState("");

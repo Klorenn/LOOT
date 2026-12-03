@@ -26,11 +26,33 @@ export type RelayPolicy = {
   allow?: { ids: readonly number[] | null; creators: readonly string[] };
   /** Solo mainnet: topes de create_chest. Sin esto (testnet) no hay topes de premio ni de plazo. */
   createLimits?: { maxPrizeStroops: bigint; maxTotalStroops: bigint; maxDeadlineSecs: number; nowSec: number };
+  /** Mainnet with registry v2 configured: open self-serve use of v2 (creator allowlist and chest allow-list do not apply to it). */
+  openV2?: boolean;
+  /**
+   * Mainnet soft stop: before relaying a NEW chest creation, `read()` returns the open exposure (stroops) of registry v2
+   * and exposure + the new chest's funding must stay <= limitStroops. If it cannot be read the creation is refused.
+   * Only creation is limited; claims are not. Absent (testnet) = no limit.
+   */
+  exposure?: { limitStroops: bigint; read: () => Promise<bigint> };
 };
+
+/** Stroops still claimable in open chests: unclaimed prize x remaining claims, skipping closed / expired / exhausted ones. */
+export function openExposureStroops(
+  chests: readonly { prize: bigint; maxClaims: number; claims: number; deadline: number; closed: boolean }[],
+  nowSec: number,
+): bigint {
+  let total = BigInt(0);
+  for (const c of chests) {
+    if (c.closed || c.claims >= c.maxClaims) continue;
+    if (c.deadline && c.deadline < nowSec) continue;
+    total += c.prize * BigInt(c.maxClaims - c.claims);
+  }
+  return total;
+}
 
 export type RelayVerdict =
   | { ok: true; kind: "create_chest" | "claim" | "close_chest" | "transfer" | "wallet_deploy"; resourceFee: bigint }
-  | { ok: false; reason: string };
+  | { ok: false; reason: string; code?: "exposure_limit" | "exposure_unavailable" };
 
 const no = (reason: string): RelayVerdict => ({ ok: false, reason });
 
@@ -108,7 +130,7 @@ export async function checkRelayable(xdrB64: string, passphrase: string, p: Rela
       const creator = args[0] ? scAddress(args[0]) : null;
       if (!creator || !authorizers(auth).has(creator)) return no("create_set must be authorized by its creator");
       if (args.length !== 1) return no("create_set: unexpected arguments");
-      if (p.allow && !p.allow.creators.includes(creator)) return no("create_set: creator is not approved on mainnet");
+      if (p.allow && !(isV2 && p.openV2) && !p.allow.creators.includes(creator)) return no("create_set: creator is not approved on mainnet");
       return { ok: true, kind: "create_chest", resourceFee };
     }
     if (method === "create_chest" || (method === "create_chest_in_set" && isV2)) {
@@ -117,7 +139,7 @@ export async function checkRelayable(xdrB64: string, passphrase: string, p: Rela
       const creator = args[0] ? scAddress(args[0]) : null;
       if (!creator || !authorizers(auth).has(creator)) return no(`${method} must be authorized by its creator`);
       if (args.length !== 6 + o) return no(`${method}: unexpected arguments`);
-      if (p.allow && !p.allow.creators.includes(creator)) return no(`${method}: creator is not approved on mainnet`);
+      if (p.allow && !(isV2 && p.openV2) && !p.allow.creators.includes(creator)) return no(`${method}: creator is not approved on mainnet`);
       let token: string, prize: bigint, claims: number, deadline: bigint;
       try {
         token = scAddress(args[2 + o]) ?? "";
@@ -135,6 +157,16 @@ export async function checkRelayable(xdrB64: string, passphrase: string, p: Rela
         if (deadline <= BigInt(L.nowSec)) return no(`${method}: the deadline must be in the future`);
         if (deadline > BigInt(L.nowSec + L.maxDeadlineSecs)) return no(`${method}: deadline too far away`);
       }
+      if (p.exposure) {
+        let current: bigint;
+        try {
+          current = await p.exposure.read();
+        } catch {
+          return { ok: false, reason: `${method}: open exposure cannot be computed right now`, code: "exposure_unavailable" };
+        }
+        if (current + prize * BigInt(claims) > p.exposure.limitStroops)
+          return { ok: false, reason: `${method}: the protocol's open-funds limit is reached, try again later`, code: "exposure_limit" };
+      }
       return { ok: true, kind: "create_chest", resourceFee };
     }
     if (method === "claim" || method === "close_chest") {
@@ -151,7 +183,7 @@ export async function checkRelayable(xdrB64: string, passphrase: string, p: Rela
       if (info === null) return no(`${method}: chest ${id} not found`);
       if (info.token !== p.xlmSac) return no(`${method}: chest ${id} does not pay native XLM`);
       // mainnet: id habilitado O creador ON-CHAIN aprobado (cualquiera puede crear el cofre #1 en el registro público)
-      if (p.allow && !isChestAllowed({ restricted: true, ids: p.allow.ids, creators: p.allow.creators }, id, info.creator))
+      if (p.allow && !(isV2 && p.openV2) && !isChestAllowed({ restricted: true, ids: p.allow.ids, creators: p.allow.creators }, id, info.creator))
         return no(`${method}: chest ${id} is not enabled on mainnet`);
       return { ok: true, kind: method, resourceFee };
     }

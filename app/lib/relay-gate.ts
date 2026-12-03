@@ -16,7 +16,7 @@ export async function relayGate(
   deploy = false,
 ): Promise<{ ok: true; release: () => Promise<void> } | { ok: false; res: NextResponse }> {
   if (!testnetFeatures(c)) return { ok: true, release: async () => undefined };
-  const g = await persistentGate({ store: blobMarkerStore, net: c.net, mainnet: false, scope, ip: clientIp(req), deploy });
+  const g = await persistentGate({ store: blobMarkerStore, net: c.net, mainnet: c.IS_MAINNET, scope, ip: clientIp(req), deploy });
   if (g.ok) return g;
   const d = gateDenial(g.reason);
   return { ok: false, res: NextResponse.json(d.body, { status: d.status, headers: d.retryAfter ? { "retry-after": d.retryAfter } : undefined }) };

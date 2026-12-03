@@ -22,5 +22,9 @@ describe("testnetFeatures", () => {
   it("is on for testnet and off for mainnet", () => {
     expect(testnetFeatures({ IS_MAINNET: false })).toBe(true);
     expect(testnetFeatures({ IS_MAINNET: true })).toBe(false);
+    expect(testnetFeatures({ IS_MAINNET: true, REGISTRY_V2: { chest: "" } })).toBe(false);
+  });
+  it("is on for mainnet once registry v2 is configured", () => {
+    expect(testnetFeatures({ IS_MAINNET: true, REGISTRY_V2: { chest: "CAEBFT22DIJNNJ6CLHY5L3SKLSACRHJLJW22VQAKTI3MCCP5KTO277NJ" } })).toBe(true);
   });
 });

@@ -223,11 +223,13 @@ export async function POST(req: NextRequest) {
     mainnet: c.IS_MAINNET,
     creatorAllowlist: parseCreatorAllowlist(process.env.MAINNET_CREATOR_ALLOWLIST),
     allowedChestIds: c.ALLOWED_CHEST_IDS,
+    openV2: c.CREATE_VERSION === 2 && !!c.REGISTRY_V2?.chest,
   };
 
   try {
     if (b.action === "reserve") {
-      const p = parseReserve(b, c.IS_MAINNET, c.CREATE_VERSION);
+      // mainnet creating on registry v2 gets sets and the argon2id KDF like testnet; mainnet on v1 keeps its rules
+      const p = parseReserve(b, c.IS_MAINNET && !gate.openV2, c.CREATE_VERSION);
       if (typeof p === "string") return NextResponse.json({ error: p }, { status: 400 });
       if (!canReserve(gate, p.creator))
         return NextResponse.json({ error: "chest creation on mainnet is limited to approved creators" }, { status: 403 });

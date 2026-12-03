@@ -120,7 +120,7 @@ export async function POST(req: NextRequest) {
     const preparing = body.phase === "prepare";
     // The two-step, wallet-signed flow exists only for registry v2 chests, which are testnet only. Refused here,
     // before any store write or RPC, so a mainnet (or v1) request can never take a different path than before.
-    if ((preparing || body.signedAuthEntry !== undefined) && (c.IS_MAINNET || !isV2Ref(body.chestId))) {
+    if ((preparing || body.signedAuthEntry !== undefined) && (!isV2Ref(body.chestId) || (c.IS_MAINNET && !c.REGISTRY_V2.chest))) {
       return NextResponse.json({ error: "this chest does not take a wallet signature" }, { status: 400 });
     }
     // Persistent global limit, after cheap validation so junk requests don't cost a store write (testnet only;
@@ -142,7 +142,8 @@ export async function POST(req: NextRequest) {
     if (chest.token !== c.XLM_SAC) {
       return NextResponse.json({ error: "this chest does not pay native XLM" }, { status: 403 });
     }
-    if (!isChestAllowed({ restricted: c.IS_MAINNET, ids: c.ALLOWED_CHEST_IDS, creators: c.CREATOR_ALLOWLIST }, chestId, chest.creator)) {
+    // mainnet registry v2 is open: any v2 chest can be claimed (claims are never exposure-limited)
+    if (!isChestAllowed({ restricted: c.IS_MAINNET && !(isV2Ref(chestId) && !!c.REGISTRY_V2.chest), ids: c.ALLOWED_CHEST_IDS, creators: c.CREATOR_ALLOWLIST }, chestId, chest.creator)) {
       return NextResponse.json({ error: "this chest is not enabled" }, { status: 403 });
     }
 

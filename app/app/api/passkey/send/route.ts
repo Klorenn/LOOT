@@ -252,6 +252,8 @@ export async function POST(req: NextRequest) {
     const verdict = await vetRelayTx(body.xdr, c, relayerKey);
     if (!verdict.ok) {
       console.warn("passkey/send rejected:", verdict.reason);
+      // exposure soft stop: a capacity problem, not a forbidden request
+      if (verdict.code) return NextResponse.json({ error: verdict.reason, code: verdict.code }, { status: 503, headers: { "retry-after": "300" } });
       return NextResponse.json({ error: `not relayed: ${verdict.reason}` }, { status: 403 });
     }
 

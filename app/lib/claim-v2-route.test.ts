@@ -56,12 +56,24 @@ describe("/api/claim v2 flow guards", () => {
     wasmHash.mockReset();
   });
 
-  it("mainnet: phase/signedAuthEntry are refused before the gate and before any RPC", async () => {
+  it("mainnet without registry v2 configured: phase/signedAuthEntry are refused before the gate and before any RPC", async () => {
     conf.IS_MAINNET = true;
-    expect((await POST(req(body()))).status).toBe(400);
-    expect((await POST(req(body({ phase: undefined, signedAuthEntry: "AAAA" })))).status).toBe(400);
-    expect(gate).not.toHaveBeenCalled();
-    expect(readChest).not.toHaveBeenCalled();
+    const v2 = conf.REGISTRY_V2.chest;
+    conf.REGISTRY_V2.chest = "";
+    try {
+      expect((await POST(req(body()))).status).toBe(400);
+      expect((await POST(req(body({ phase: undefined, signedAuthEntry: "AAAA" })))).status).toBe(400);
+      expect(gate).not.toHaveBeenCalled();
+      expect(readChest).not.toHaveBeenCalled();
+    } finally {
+      conf.REGISTRY_V2.chest = v2;
+    }
+  });
+
+  it("mainnet with registry v2 configured: a v2 prepare goes through the persistent gate (relay limits on)", async () => {
+    conf.IS_MAINNET = true;
+    expect((await POST(req(body()))).status).toBe(429);
+    expect(gate).toHaveBeenCalled();
   });
 
   it("testnet v1 chest: phase is refused before the gate and before any RPC", async () => {

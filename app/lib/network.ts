@@ -29,6 +29,11 @@ export type MainnetPublic = {
   creatorAllowlist: string[];
   /** MAINNET_PASSKEY_ENABLED=true: cuentas passkey en mainnet (apagado por defecto). */
   passkeyEnabled: boolean;
+  /** MAINNET_REGISTRY_V2_ID / MAINNET_VERIFIER_V2_ID: registry v2 on mainnet. Absent = v2 not configured (nothing changes). */
+  registryV2?: string;
+  verifierV2?: string;
+  /** MAINNET_REGISTRY_VERSION=2 (with a valid v2 id): new chests go to v2, open to any creator. */
+  createVersion?: number;
 };
 
 const isContractId = (s: string) => /^C[A-Z2-7]{55}$/.test(s);
@@ -58,6 +63,9 @@ export function mainnetPublicFromEnv(): MainnetPublic {
     sampleChestId: num(e.MAINNET_SAMPLE_CHEST_ID, 0),
     creatorAllowlist: parseCreatorAllowlist(e.MAINNET_CREATOR_ALLOWLIST),
     passkeyEnabled: clean(e.MAINNET_PASSKEY_ENABLED).toLowerCase() === "true",
+    registryV2: clean(e.MAINNET_REGISTRY_V2_ID),
+    verifierV2: clean(e.MAINNET_VERIFIER_V2_ID),
+    createVersion: num(e.MAINNET_REGISTRY_VERSION, 1),
     listedIds: (clean(e.MAINNET_LISTED_IDS) || "")
       .split(",")
       .map((x) => Number(x.trim()))
@@ -128,6 +136,9 @@ export function configFor(net: Net, mainnet: MainnetPublic): NetConfig {
     const rpcUrls = uniq([mainnet.rpcUrl, "https://mainnet.sorobanrpc.com"]);
     const registry = isContractId(mainnet.registry) ? mainnet.registry : "";
     const verifier = isContractId(mainnet.verifier) ? mainnet.verifier : "";
+    const v2 = isContractId(mainnet.registryV2 ?? "") ? (mainnet.registryV2 as string) : "";
+    const v2Verifier = isContractId(mainnet.verifierV2 ?? "") ? (mainnet.verifierV2 as string) : "";
+    const createV = createVersion(mainnet.createVersion, v2);
     return {
       net,
       IS_MAINNET: true,
@@ -144,11 +155,15 @@ export function configFor(net: Net, mainnet: MainnetPublic): NetConfig {
         explorerUrl: "https://stellar.expert/explorer/public",
       },
       CONTRACTS: { chest: registry, verifier, token: MAINNET_SAC },
-      // registry v2 is testnet-only for now (lib/testnet-features.ts): no mainnet env var can turn it on
-      REGISTRY_V2: { chest: "", verifier: "" },
-      CREATE_VERSION: 1,
+      // registry v2 on mainnet only with MAINNET_REGISTRY_V2_ID (lib/testnet-features.ts); creating on it also needs MAINNET_REGISTRY_VERSION=2
+      REGISTRY_V2: { chest: v2, verifier: v2Verifier },
+      CREATE_VERSION: createV,
       XLM_SAC: MAINNET_SAC,
-      CAPS: { maxPrizePerPlaceXlm: mainnet.maxPrizePerPlaceXlm, maxTotalPrizeXlm: mainnet.maxTotalPrizeXlm },
+      // creating on v2: the contract bounds a chest at 50 XLM in total (same cap as testnet v2); v1 keeps the beta caps
+      CAPS:
+        createV === 2
+          ? { maxPrizePerPlaceXlm: Infinity, maxTotalPrizeXlm: MAX_TOTAL_FUNDING_XLM }
+          : { maxPrizePerPlaceXlm: mainnet.maxPrizePerPlaceXlm, maxTotalPrizeXlm: mainnet.maxTotalPrizeXlm },
       DEMO_CHEST_ID: 0,
       SAMPLE_CHEST_ID: mainnet.sampleChestId || 1, // solo para enlaces "abrir un cofre"; no habilita nada
       CREATOR_ALLOWLIST: mainnet.creatorAllowlist,
