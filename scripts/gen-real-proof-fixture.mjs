@@ -2,9 +2,9 @@
 // Regenerates contracts/chest/fixtures/real_proof.json and contracts/chest/src/fixture_real_proof.rs.
 //
 // REAL Groth16 proofs for the EXISTING circuit, made with the EXISTING ceremony artifacts
-// (circuits/ceremony/release-2026-10-26/app/zk/{chest.wasm,chest_final.zkey}). Nothing is regenerated
+// (chest.wasm from circuits/ceremony/release-2026-10-26/app/zk, chest_final.zkey from circuits/ceremony/multiparty-2026-12). Nothing is regenerated
 // in the setup: no new zkey, no new VK. The proof verifies against contracts/verifier-mainnet
-// (wasm sha256 8df17eda...05b5, vk_fingerprint 3889d2e9...070ef).
+// (wasm sha256 ced16c9b...be56, vk_fingerprint 79408e0a...aa9e).
 //
 // Inputs are DUMMY values (never a real chest answer). chestId = GROUP_ID: for a set it is the set id,
 // for a normal chest it is the chest id (registry v2: Chest.group_id). Fixture uses group id 1, which
@@ -21,9 +21,10 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const REL = join(ROOT, "circuits/ceremony/release-2026-10-26");
-const WASM = join(REL, "app/zk/chest.wasm");
-const ZKEY = join(REL, "app/zk/chest_final.zkey");
-const VKEY = join(REL, "verification_key.json");
+const MP = join(ROOT, "circuits/ceremony/multiparty-2026-12");
+const WASM = join(REL, "app/zk/chest.wasm"); // circuit unchanged by the multiparty ceremony
+const ZKEY = join(MP, "chest_final.zkey");
+const VKEY = join(MP, "verification_key.json");
 const OUT_JSON = join(ROOT, "contracts/chest/fixtures/real_proof.json");
 const OUT_RS = join(ROOT, "contracts/chest/src/fixture_real_proof.rs");
 
@@ -115,8 +116,8 @@ writeFileSync(
   JSON.stringify(
     {
       note: "DUMMY inputs. Real Groth16 proofs from the ceremony zkey. Regenerate: node scripts/gen-real-proof-fixture.mjs",
-      verifierWasmSha256: "8df17eda8f2f901a9636804e0e173586723420d38af6407974218b53f98905b5",
-      vkFingerprint: "3889d2e915b1118b40c0c825608bde088208f5d5b6e60ce4145b47a40fe070ef",
+      verifierWasmSha256: "ced16c9b645bc3ed5bdce0a6fb782118bb2a67671b16dfdb7fb6b5eb0805be56",
+      vkFingerprint: "79408e0a231b5e2c6c2e82e68ea6007ee33f79a818ab92cca6bda4141e98aa9e",
       groupId: GROUP_ID.toString(),
       recipient: main.recipient,
       input: main.input,
