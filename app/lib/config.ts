@@ -94,13 +94,14 @@ export const LEGACY_ATTACK_CHEST = {
 /**
  * Assets del prover. El circuito (wasm) es el mismo; la zkey NO: la original solo sirve al registry v1 de testnet
  * (su verificador y cofres tienen la VK vieja). Mainnet y todo registry v2 (incluido el de testnet, que usa el
- * verificador de la ceremonia) usan la de la ceremonia (circuits/ceremony/release-*). Se elige por versión de
+ * verificador de la ceremonia) usan la de la ceremonia (circuits/ceremony/release-*). Excepción: el registry v2 de MAINNET usa la
+ * de la ceremonia multiparte (circuits/ceremony/multiparty-2026-12, public/zk/mainnet-v2/); mainnet v1 conserva la vieja. Se elige por versión de
  * registry Y red, no solo por red.
  */
 export function zkAssets(mainnet: boolean, registryVersion: 1 | 2 = 1) {
   return {
     wasm: "/zk/chest.wasm",
-    zkey: usesCeremonyZkey(mainnet, registryVersion) ? "/zk/mainnet/chest_final.zkey" : "/zk/chest_final.zkey",
+    zkey: mainnet && registryVersion === 2 ? "/zk/mainnet-v2/chest_final.zkey" : usesCeremonyZkey(mainnet, registryVersion) ? "/zk/mainnet/chest_final.zkey" : "/zk/chest_final.zkey",
   } as const;
 }
 

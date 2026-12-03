@@ -3,7 +3,7 @@ import { KuyfiBadge } from "@/components/kuyfi-badge";
 import { PageHeader } from "@/components/page-header";
 import { cfg } from "@/lib/cfg";
 import { shortAddr } from "@/lib/format";
-import { KUYFI_TWINS, MAINNET_RECORD, TEST_EVIDENCE, kuyfiTarget } from "@/lib/mainnet-record";
+import { KUYFI_TWINS, MAINNET_RECORD, MAINNET_V2_RECORD, TEST_EVIDENCE, kuyfiTarget } from "@/lib/mainnet-record";
 import { networkFacts } from "@/lib/onchain-facts";
 
 export const metadata: Metadata = {
@@ -77,6 +77,12 @@ export default async function NetworkPage() {
             </Row>
           )}
           <Row k="Verifier">{CONTRACTS.verifier ? link(CONTRACTS.verifier) : "not configured"}</Row>
+          {REGISTRY_V2.verifier && (
+            <Row k="Verifier v2">
+              {link(REGISTRY_V2.verifier)}
+              <span className="mt-1 block text-[12px] text-[var(--dim)]">Built from the multi-party ceremony key. Used by registry v2 only.</span>
+            </Row>
+          )}
           <Row k="Prize token (native XLM SAC)">{link(CONTRACTS.token)}</Row>
           {IS_MAINNET && <Row k="Admin / deployer">{link(MAINNET_RECORD.admin)}</Row>}
           <Row k="Registry wasm (live)">
@@ -88,6 +94,28 @@ export default async function NetworkPage() {
               </span>
             )}
           </Row>
+          {REGISTRY_V2.chest && (
+            <Row k="Registry v2 wasm (live)">
+              {f.wasmV2.registry ?? "unavailable"}
+              {IS_MAINNET && f.wasmV2.registry && (
+                <span className={f.wasmV2.registry === MAINNET_V2_RECORD.registryWasm ? "text-[var(--ok)]" : "text-[var(--red)]"}>
+                  {" "}
+                  · {f.wasmV2.registry === MAINNET_V2_RECORD.registryWasm ? "matches the deploy record" : "DIFFERS from the deploy record"}
+                </span>
+              )}
+            </Row>
+          )}
+          {REGISTRY_V2.verifier && (
+            <Row k="Verifier v2 wasm (live)">
+              {f.wasmV2.verifier ?? "unavailable"}
+              {IS_MAINNET && f.wasmV2.verifier && (
+                <span className={f.wasmV2.verifier === MAINNET_V2_RECORD.verifierWasm ? "text-[var(--ok)]" : "text-[var(--red)]"}>
+                  {" "}
+                  · {f.wasmV2.verifier === MAINNET_V2_RECORD.verifierWasm ? "matches the ceremony build" : "DIFFERS from the ceremony build"}
+                </span>
+              )}
+            </Row>
+          )}
           <Row k="Verifier wasm (live)">
             {f.wasm.verifier ?? "unavailable"}
             {IS_MAINNET && f.wasm.verifier && (
@@ -112,7 +140,7 @@ export default async function NetworkPage() {
         </Section>
 
         {IS_MAINNET && (
-          <Section title="Deployment (2026-10-26)">
+          <Section title="Deployment, registry v1 (2026-10-26)">
             {MAINNET_RECORD.txs.map((t) => (
               <Row key={t.hash} k={t.label}>
                 <a href={`${ex}/tx/${t.hash}`} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-[var(--proof)]">
@@ -126,8 +154,22 @@ export default async function NetworkPage() {
         <Section title="Trusted setup">
           {IS_MAINNET ? (
             <>
-              <Row k="Ceremony">1 contributor + a Stellar ledger beacon (ledger {MAINNET_RECORD.ceremony.beaconLedger}, not pre-announced)</Row>
-              <Row k="Transcript">
+              {REGISTRY_V2.chest && (
+                <>
+                  <Row k="Ceremony (registry v2)">
+                    Multi-party: {MAINNET_V2_RECORD.ceremony.contributors} contributors + a Stellar ledger beacon (ledger {MAINNET_V2_RECORD.ceremony.beaconLedger}, not pre-announced)
+                  </Row>
+                  <Row k="Transcript (registry v2)">
+                    <a href={MAINNET_V2_RECORD.ceremony.transcriptUrl} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-[var(--proof)]">
+                      circuits/ceremony/multiparty-2026-12/TRANSCRIPT.md
+                    </a>
+                  </Row>
+                  <Row k="Proving key (registry v2)">sha256 {MAINNET_V2_RECORD.zkeySha256}</Row>
+                  <Row k="Verifying key fingerprint (v2)">{MAINNET_V2_RECORD.vkFingerprint}</Row>
+                </>
+              )}
+              <Row k="Ceremony (registry v1)">1 contributor + a Stellar ledger beacon (ledger {MAINNET_RECORD.ceremony.beaconLedger}, not pre-announced)</Row>
+              <Row k="Transcript (registry v1)">
                 <a href={MAINNET_RECORD.ceremony.transcriptUrl} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-[var(--proof)]">
                   circuits/ceremony/release-2026-10-26/TRANSCRIPT.md
                 </a>

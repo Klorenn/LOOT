@@ -22,6 +22,26 @@ export const MAINNET_RECORD = {
 } as const;
 
 /**
+ * Registry v2 en mainnet (espejo de deployments/registry-v2-mainnet.json y deployments/verifier-mainnet.json): verificador
+ * construido con la zkey de la ceremonia multiparte (circuits/ceremony/multiparty-2026-12). El v1 de arriba sigue
+ * vivo con su zkey original. Los ids VIVOS salen de MAINNET_REGISTRY_V2_ID / MAINNET_VERIFIER_V2_ID; /network
+ * compara lo que hay on-chain con estos valores.
+ */
+export const MAINNET_V2_RECORD = {
+  registry: "CDPSTFC4LEYHR2UEPK3APZCJQJNPY6XEPWCWVPKRBYUCNDTUR2G7JETD",
+  verifier: "CBYK5HUBYYZ4X7ZK2DPDS3Y7VK2WD7QXM4V7UUJMSHFMFMRFBP7RW6RJ",
+  registryWasm: "27e89b64277bd4179af56d69e27a379dfc9433c832f9c476baee49a424e0633c",
+  verifierWasm: "ee6eb34a90fd27df4faeb927f1ba497078fb6f7932f29d04fdba9e4eac5afee4",
+  vkFingerprint: "79408e0a231b5e2c6c2e82e68ea6007ee33f79a818ab92cca6bda4141e98aa9e",
+  zkeySha256: "aae29cb3456d7bd8d723b752e31e978211e67b05383b1805dc9052e20f8b32a0",
+  ceremony: {
+    contributors: 4,
+    beaconLedger: 65785400,
+    transcriptUrl: "https://github.com/Klorenn/LOOT/blob/main/circuits/ceremony/multiparty-2026-12/TRANSCRIPT.md",
+  },
+} as const;
+
+/**
  * Gemelos en testnet con el MISMO bytecode que los de mainnet: Kuyfi (OSINT + Chaos Monkey) corrió ahí.
  * /network comprueba en vivo que el wasm del gemelo sea idéntico al de mainnet antes de afirmarlo.
  */
