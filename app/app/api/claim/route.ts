@@ -21,7 +21,7 @@ import { decideSponsor, relayerBalance, reserveFee } from "@/lib/relay-limits";
 import { withRpcUrl } from "@/lib/rpc";
 import { relayLimit } from "@/lib/rate-limit";
 import { relayGate } from "@/lib/relay-gate";
-import { testnetFeatures } from "@/lib/testnet-features";
+import { openV2, testnetFeatures } from "@/lib/testnet-features";
 import { inclusionFee } from "@/lib/inclusion-fee";
 import { checkRelayerBalance } from "@/lib/relayer-alert";
 import { RECIPIENT_NOT_SUPPORTED, contractWasmHash, sponsorableRecipient } from "@/lib/claim-recipient";
@@ -118,13 +118,13 @@ export async function POST(req: NextRequest) {
     }
     const body = parsed;
     const preparing = body.phase === "prepare";
-    // The two-step, wallet-signed flow exists only for registry v2 chests, which are testnet only. Refused here,
-    // before any store write or RPC, so a mainnet (or v1) request can never take a different path than before.
-    if ((preparing || body.signedAuthEntry !== undefined) && (!isV2Ref(body.chestId) || (c.IS_MAINNET && !c.REGISTRY_V2.chest))) {
+    // The two-step, wallet-signed flow exists only for registry v2 chests (testnet, and mainnet when openV2 is on).
+    // Refused here, before any store write or RPC, so a v1 chest or a mainnet without open v2 never takes another path.
+    if ((preparing || body.signedAuthEntry !== undefined) && (!isV2Ref(body.chestId) || (c.IS_MAINNET && !openV2(c)))) {
       return NextResponse.json({ error: "this chest does not take a wallet signature" }, { status: 400 });
     }
-    // Persistent global limit, after cheap validation so junk requests don't cost a store write (testnet only;
-    // a pass-through on mainnet). Both v2 steps go through it: prepare runs a simulation on the relayer's behalf.
+    // Persistent global limit, after cheap validation so junk requests don't cost a store write (testnet, and mainnet when
+    // openV2 is on; otherwise a pass-through). Both v2 steps go through it: prepare runs a simulation on the relayer's behalf.
     const gate = await relayGate(req, c, "claim");
     if (!gate.ok) return gate.res;
     const kp = Keypair.fromSecret(secret);
@@ -143,7 +143,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "this chest does not pay native XLM" }, { status: 403 });
     }
     // mainnet registry v2 is open: any v2 chest can be claimed (claims are never exposure-limited)
-    if (!isChestAllowed({ restricted: c.IS_MAINNET && !(isV2Ref(chestId) && !!c.REGISTRY_V2.chest), ids: c.ALLOWED_CHEST_IDS, creators: c.CREATOR_ALLOWLIST }, chestId, chest.creator)) {
+    if (!isChestAllowed({ restricted: c.IS_MAINNET && !(isV2Ref(chestId) && openV2(c)), ids: c.ALLOWED_CHEST_IDS, creators: c.CREATOR_ALLOWLIST }, chestId, chest.creator)) {
       return NextResponse.json({ error: "this chest is not enabled" }, { status: 403 });
     }
 

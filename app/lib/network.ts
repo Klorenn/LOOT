@@ -96,6 +96,8 @@ export type NetConfig = {
   CREATE_VERSION: 1 | 2;
   XLM_SAC: string;
   CAPS: { maxPrizePerPlaceXlm: number; maxTotalPrizeXlm: number };
+  /** Caps of registry v1 (the mainnet beta caps); equal to CAPS unless creating on v2. Used by the v1 relay limits. */
+  CAPS_V1: { maxPrizePerPlaceXlm: number; maxTotalPrizeXlm: number };
   /** Id del cofre demo (testnet: 6). En mainnet 0 = no hay demo (no coincide con ningún cofre). */
   DEMO_CHEST_ID: number;
   /** Cofre al que apuntan los enlaces "abrir un cofre". */
@@ -164,6 +166,7 @@ export function configFor(net: Net, mainnet: MainnetPublic): NetConfig {
         createV === 2
           ? { maxPrizePerPlaceXlm: Infinity, maxTotalPrizeXlm: MAX_TOTAL_FUNDING_XLM }
           : { maxPrizePerPlaceXlm: mainnet.maxPrizePerPlaceXlm, maxTotalPrizeXlm: mainnet.maxTotalPrizeXlm },
+      CAPS_V1: { maxPrizePerPlaceXlm: mainnet.maxPrizePerPlaceXlm, maxTotalPrizeXlm: mainnet.maxTotalPrizeXlm },
       DEMO_CHEST_ID: 0,
       SAMPLE_CHEST_ID: mainnet.sampleChestId || 1, // solo para enlaces "abrir un cofre"; no habilita nada
       CREATOR_ALLOWLIST: mainnet.creatorAllowlist,
@@ -208,6 +211,7 @@ export function configFor(net: Net, mainnet: MainnetPublic): NetConfig {
     XLM_SAC: TESTNET_SAC,
     // creating on v2: the contract rejects chests above 50 XLM in total, so the UI shows the same cap
     CAPS: { maxPrizePerPlaceXlm: Infinity, maxTotalPrizeXlm: createVersion(num(process.env.NEXT_PUBLIC_REGISTRY_VERSION, 1), tV2) === 2 ? MAX_TOTAL_FUNDING_XLM : Infinity },
+    CAPS_V1: { maxPrizePerPlaceXlm: Infinity, maxTotalPrizeXlm: Infinity },
     DEMO_CHEST_ID: 6,
     SAMPLE_CHEST_ID: 6,
     CREATOR_ALLOWLIST: [],

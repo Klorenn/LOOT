@@ -28,12 +28,8 @@ export type RelayPolicy = {
   createLimits?: { maxPrizeStroops: bigint; maxTotalStroops: bigint; maxDeadlineSecs: number; nowSec: number };
   /** Mainnet with registry v2 configured: open self-serve use of v2 (creator allowlist and chest allow-list do not apply to it). */
   openV2?: boolean;
-  /**
-   * Mainnet soft stop: before relaying a NEW chest creation, `read()` returns the open exposure (stroops) of registry v2
-   * and exposure + the new chest's funding must stay <= limitStroops. If it cannot be read the creation is refused.
-   * Only creation is limited; claims are not. Absent (testnet) = no limit.
-   */
-  exposure?: { limitStroops: bigint; read: () => Promise<bigint> };
+  /** Caps for registry v2 creations (v1 keeps `createLimits`: the mainnet beta caps). Absent = `createLimits` for both. */
+  createLimitsV2?: { maxPrizeStroops: bigint; maxTotalStroops: bigint; maxDeadlineSecs: number; nowSec: number };
 };
 
 /** Stroops still claimable in open chests: unclaimed prize x remaining claims, skipping closed / expired / exhausted ones. */
@@ -51,8 +47,40 @@ export function openExposureStroops(
 }
 
 export type RelayVerdict =
-  | { ok: true; kind: "create_chest" | "claim" | "close_chest" | "transfer" | "wallet_deploy"; resourceFee: bigint }
+  | {
+      ok: true;
+      kind: "create_chest" | "claim" | "close_chest" | "transfer" | "wallet_deploy";
+      resourceFee: bigint;
+      /** create_chest / create_chest_in_set / create_set: who authorizes it. */
+      creator?: string;
+      /** create_set (allocates an id, funds nothing): rate-limited per creator by the route. */
+      isSet?: boolean;
+      /** Registry v2 chest creations only: stroops the new chest locks (prize x claims). The exposure soft stop uses it. */
+      fundingStroops?: bigint;
+    }
   | { ok: false; reason: string; code?: "exposure_limit" | "exposure_unavailable" };
+
+/**
+ * Mainnet soft stop on the protocol's open funds, applied by the route AFTER the persistent gate and the relayer
+ * balance check (it reads the chain): exposure + the new chest's funding must stay <= limitStroops. If the exposure
+ * cannot be read the creation is refused (fail closed). Only relayed registry v2 creation is limited; claims never are.
+ * Accepted limits (docs/MAINNET-REGISTRY.md): check-then-act race between concurrent creations (soft stop), and
+ * anyone can lock capital up to the limit by funding chests directly on the contract.
+ */
+export async function checkExposure(
+  fundingStroops: bigint,
+  e: { limitStroops: bigint; read: () => Promise<bigint> },
+): Promise<{ ok: true } | { ok: false; reason: string; code: "exposure_limit" | "exposure_unavailable" }> {
+  let current: bigint;
+  try {
+    current = await e.read();
+  } catch {
+    return { ok: false, reason: "open exposure cannot be computed right now, try again later", code: "exposure_unavailable" };
+  }
+  if (current + fundingStroops > e.limitStroops)
+    return { ok: false, reason: "the open-funds limit of LOOT is reached, try again later", code: "exposure_limit" };
+  return { ok: true };
+}
 
 const no = (reason: string): RelayVerdict => ({ ok: false, reason });
 
@@ -131,7 +159,7 @@ export async function checkRelayable(xdrB64: string, passphrase: string, p: Rela
       if (!creator || !authorizers(auth).has(creator)) return no("create_set must be authorized by its creator");
       if (args.length !== 1) return no("create_set: unexpected arguments");
       if (p.allow && !(isV2 && p.openV2) && !p.allow.creators.includes(creator)) return no("create_set: creator is not approved on mainnet");
-      return { ok: true, kind: "create_chest", resourceFee };
+      return { ok: true, kind: "create_chest", resourceFee, creator, isSet: true };
     }
     if (method === "create_chest" || (method === "create_chest_in_set" && isV2)) {
       // create_chest(creator, fingerprint, token, prize, max_claims, deadline); create_chest_in_set adds `set_id` after creator
@@ -150,24 +178,20 @@ export async function checkRelayable(xdrB64: string, passphrase: string, p: Rela
         return no(`${method}: unreadable arguments`);
       }
       if (token !== p.xlmSac) return no(`${method}: the prize token must be native XLM`);
-      const L = p.createLimits;
+      const L = isV2 && p.createLimitsV2 ? p.createLimitsV2 : p.createLimits;
       if (L) {
         if (prize > L.maxPrizeStroops) return no(`${method}: prize per claim above the cap`);
         if (prize * BigInt(claims) > L.maxTotalStroops) return no(`${method}: total prize above the cap`);
         if (deadline <= BigInt(L.nowSec)) return no(`${method}: the deadline must be in the future`);
         if (deadline > BigInt(L.nowSec + L.maxDeadlineSecs)) return no(`${method}: deadline too far away`);
       }
-      if (p.exposure) {
-        let current: bigint;
-        try {
-          current = await p.exposure.read();
-        } catch {
-          return { ok: false, reason: `${method}: open exposure cannot be computed right now`, code: "exposure_unavailable" };
-        }
-        if (current + prize * BigInt(claims) > p.exposure.limitStroops)
-          return { ok: false, reason: `${method}: the protocol's open-funds limit is reached, try again later`, code: "exposure_limit" };
-      }
-      return { ok: true, kind: "create_chest", resourceFee };
+      return {
+        ok: true,
+        kind: "create_chest",
+        resourceFee,
+        creator,
+        ...(isV2 ? { fundingStroops: prize * BigInt(claims) } : {}),
+      };
     }
     if (method === "claim" || method === "close_chest") {
       let id: number;

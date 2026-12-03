@@ -121,3 +121,16 @@ describe("relay policy: registry v2", () => {
     expect(onMainnet).toMatchObject({ ok: false, reason: expect.stringMatching(/not approved on mainnet/) });
   });
 });
+
+describe("relay policy: create limits by registry", () => {
+  it("v1 keeps the beta caps while v2 uses createLimitsV2", async () => {
+    const p: RelayPolicy = { ...mainnet, openV2: true, createLimitsV2: { maxPrizeStroops: XLM(50), maxTotalStroops: XLM(50), maxDeadlineSecs: 30 * 86400, nowSec: NOW } };
+    const args = [addr(WALLET), ...chestArgs({ prize: XLM(5) })];
+    const v1 = await checkRelayable(build(call(REG1, "create_chest", args, auth(REG1))), PASS, p);
+    expect(v1).toMatchObject({ ok: false, reason: expect.stringMatching(/above the cap/) });
+    const v2 = await checkRelayable(build(call(REG2, "create_chest", args, auth(REG2))), PASS, p);
+    expect(v2.ok).toBe(true);
+    const v2Big = await checkRelayable(build(call(REG2, "create_chest", [addr(WALLET), ...chestArgs({ prize: XLM(51) })], auth(REG2))), PASS, p);
+    expect(v2Big.ok).toBe(false);
+  });
+});

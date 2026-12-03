@@ -7,7 +7,8 @@ const conf = {
   net: "testnet",
   NETWORK: { passphrase: "p" },
   CONTRACTS: { chest: "" },
-  REGISTRY_V2: { chest: StrKey.encodeContract(Buffer.alloc(32, 3)) },
+  CREATE_VERSION: 2,
+  REGISTRY_V2: { chest: StrKey.encodeContract(Buffer.alloc(32, 3)), verifier: StrKey.encodeContract(Buffer.alloc(32, 4)) },
   XLM_SAC: "SAC",
   ALLOWED_CHEST_IDS: null,
   CREATOR_ALLOWLIST: [],
@@ -56,17 +57,17 @@ describe("/api/claim v2 flow guards", () => {
     wasmHash.mockReset();
   });
 
-  it("mainnet without registry v2 configured: phase/signedAuthEntry are refused before the gate and before any RPC", async () => {
+  it("mainnet without open v2 (verifier id missing): phase/signedAuthEntry are refused before the gate and before any RPC", async () => {
     conf.IS_MAINNET = true;
-    const v2 = conf.REGISTRY_V2.chest;
-    conf.REGISTRY_V2.chest = "";
+    const v2 = conf.REGISTRY_V2.verifier;
+    conf.REGISTRY_V2.verifier = "";
     try {
       expect((await POST(req(body()))).status).toBe(400);
       expect((await POST(req(body({ phase: undefined, signedAuthEntry: "AAAA" })))).status).toBe(400);
       expect(gate).not.toHaveBeenCalled();
       expect(readChest).not.toHaveBeenCalled();
     } finally {
-      conf.REGISTRY_V2.chest = v2;
+      conf.REGISTRY_V2.verifier = v2;
     }
   });
 

@@ -89,6 +89,16 @@ describe("registry v2 config (off by default)", () => {
   });
 });
 
+describe("v1 beta caps stay available for the v1 relay limits", () => {
+  it("mainnet CAPS_V1 keeps the beta caps even when creating on v2", () => {
+    withEnv({ MAINNET_REGISTRY_V2_ID: V2, MAINNET_VERIFIER_V2_ID: V2VER, MAINNET_REGISTRY_VERSION: "2" }, () => {
+      const m = configFor("mainnet", mainnetPublicFromEnv());
+      expect(m.CAPS.maxTotalPrizeXlm).toBe(50);
+      expect(m.CAPS_V1).toEqual({ maxPrizePerPlaceXlm: 1, maxTotalPrizeXlm: 30 });
+    });
+  });
+});
+
 describe("testnet v2 funding cap", () => {
   it("creating on v2 shows the 50 XLM per chest cap (the contract enforces it)", () => {
     withEnv({ NEXT_PUBLIC_REGISTRY_V2_ID: V2, NEXT_PUBLIC_REGISTRY_VERSION: "2" }, () => {

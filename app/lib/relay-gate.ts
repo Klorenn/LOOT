@@ -5,8 +5,8 @@ import { blobMarkerStore, gateDenial, persistentGate, type RelayScope } from "./
 import { testnetFeatures } from "./testnet-features";
 
 /**
- * Gate for a relayed request: the persistent Blob-backed limits (see lib/persistent-limit.ts). Testnet only for
- * now (lib/testnet-features.ts): on mainnet this is a pass-through and the in-memory limits of the routes apply
+ * Gate for a relayed request: the persistent Blob-backed limits (see lib/persistent-limit.ts). Active on testnet and on
+ * mainnet when openV2 is on (lib/testnet-features.ts); otherwise a pass-through and the in-memory limits of the routes apply
  * exactly as before.
  */
 export async function relayGate(

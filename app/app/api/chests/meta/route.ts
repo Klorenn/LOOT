@@ -15,6 +15,7 @@ import {
 } from "@/lib/chest-store";
 import { readChest } from "@/lib/chain";
 import { cfg } from "@/lib/cfg";
+import { openV2 } from "@/lib/testnet-features";
 import { canConfirm, canReserve, parseCreatorAllowlist, type MetaGate } from "@/lib/meta-gate";
 import { QUIZ_LIMITS, parseQuiz, quizServerGuessable, type Quiz } from "@/lib/quiz";
 import { SET_LIMITS, setCapError, type SetRef } from "@/lib/chest-set";
@@ -223,7 +224,7 @@ export async function POST(req: NextRequest) {
     mainnet: c.IS_MAINNET,
     creatorAllowlist: parseCreatorAllowlist(process.env.MAINNET_CREATOR_ALLOWLIST),
     allowedChestIds: c.ALLOWED_CHEST_IDS,
-    openV2: c.CREATE_VERSION === 2 && !!c.REGISTRY_V2?.chest,
+    openV2: openV2(c),
   };
 
   try {
