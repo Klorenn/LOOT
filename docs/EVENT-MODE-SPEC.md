@@ -14,12 +14,7 @@ Companion to the follow-on SOW ([instawards-sow-2.md](instawards-sow-2.md)). The
 A chest's answer can come from a task on testnet instead of a plain question. The answer is the same for every attendee, so the fingerprint and the proof work unchanged.
 - **Call a contract:** a small challenge contract (no funds, deployed by the bootstrap kit) exposes `reveal(args)`; it returns the answer word only for the right arguments, which the attendee works out from the challenge text.
 - **Decode XDR:** the answer is a field inside a transaction envelope or ledger entry given as base64 XDR.
-- **Read the ledger:** the answer is stored in a testnet account's data entry (`manageData`) or in a transaction memo.
-- **Fix the code:** a short `@findloot/sdk` or `stellar-sdk` snippet with one bug; once fixed it prints the answer.
 Each template has a generator that writes the challenge text and sets up the on-chain part from the organizer's chosen answer, plus a test that solves it end to end on the local network.
-
-## Challenges section
-LOOT gets two sections. **Chests** keeps riddle and question chests. **Challenges** (`/challenges`) is a board of standalone programming enigmas, built from the same four templates, that anyone can post without creating an event. Each card shows type, difficulty, places left and solves, and the list can be filtered by type. Claims work the same way as any chest: zero-knowledge proof, relayer, one claim per address. Testnet only.
 
 ## Live results
 - `/event/:code` polls one server route that calls RPC `getEvents` every 3 seconds and caches the result, so any number of viewers makes one RPC call per interval. No new contract.
@@ -51,7 +46,7 @@ A headless browser keeps `/event/:code` open during the load test and records wh
 - Fallback: if argon2id + proof + confirmation exceed 40 s on Android, testnet event chests use lighter argon2id settings, still salted per chest and behind the weak-answer check.
 
 ## Bootstrap kit (target d)
-`scripts/testnet/bootstrap` deploys the verifier built from the ceremony key, deploys registry v2, re-uploads the passkey-kit wallet wasm whose hash the relayer checks (`WALLET_WASM_HASH`, `app/lib/network.ts`), funds the relayer, its channel accounts and the event pool account, deploys the challenge contract, writes contract IDs to the app config and seeds the public demo event with one chest of each challenge type. CI starts a local `stellar/quickstart` network (Protocol 25 or later, with its own Friendbot), runs the bootstrap, an SDK claim end to end and the 10-attendee load test. Pass: under 15 minutes. The verifier's `vk_fingerprint()` is checked against the ceremony transcript.
+`scripts/testnet/bootstrap` deploys the verifier built from the ceremony key, deploys registry v2, re-uploads the passkey-kit wallet wasm whose hash the relayer checks (`WALLET_WASM_HASH`, `app/lib/network.ts`), funds the relayer, its channel accounts and the event pool account, deploys the challenge contract, writes contract IDs to the app config and seeds the public demo event with one chest of each challenge type (call a contract, decode XDR). CI starts a local `stellar/quickstart` network (Protocol 25 or later, with its own Friendbot), runs the bootstrap, an SDK claim end to end and the 10-attendee load test. Pass: under 15 minutes. The verifier's `vk_fingerprint()` is checked against the ceremony transcript.
 
 ## Mainnet readiness (no mainnet work)
 - Event mode is gated by one network flag, with a test.
