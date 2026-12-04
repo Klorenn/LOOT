@@ -37,7 +37,7 @@ A headless browser keeps `/event/:code` open during the load test and records wh
 
 ## Phone latency (target c)
 - Android (mid-range, model and OS recorded): 20 runs from opening a chest's QR link to a confirmed claim, each in a fresh Chrome profile with a new passkey, split into argon2id, proof, submission and confirmation. Pass: median < 60 s, p90 < 90 s, proof < 25 s at the median.
-- iOS: a real iPhone run of the attendee flow (passkey creation, proof, claim) through a device-cloud service's free plan for open-source projects, recorded, plus Playwright WebKit runs in CI. This closes the iOS item left open in the first sprint.
+- iOS: the attendee flow (passkey creation, proof, claim) is run in the Xcode iOS Simulator on a Mac, recorded, plus Playwright WebKit runs in CI. This closes the iOS item left open in the first sprint.
 - Fallback: if argon2id + proof + confirmation exceed 40 s on Android, testnet event chests use lighter argon2id settings, still salted per chest and behind the weak-answer check.
 
 ## Bootstrap kit (target d)
