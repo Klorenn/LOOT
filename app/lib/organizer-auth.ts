@@ -62,8 +62,11 @@ export async function consumeChallenge(i: { secret: string | Buffer; challenge: 
   const body = raw.subarray(0, 24);
   if (!safeEq(raw.subarray(24), mac(i.secret, "loot-org-chal:v1", body))) return { ok: false, reason: "invalid" };
   if (BigInt(i.now) > body.readBigUInt64BE(16)) return { ok: false, reason: "expired" };
+  const prefix = `event/testnet/org/chal/${body.subarray(0, 16).toString("hex")}/`;
   try {
-    const r = await recordHit(i.store, `event/testnet/org/chal/${body.subarray(0, 16).toString("hex")}/`, 1);
+    // Preferred: one fixed key written with overwrite disabled, so exactly one writer wins even under concurrency.
+    if (i.store.addOnce) return (await i.store.addOnce(`${prefix}burn.json`)) ? { ok: true } : { ok: false, reason: "replayed" };
+    const r = await recordHit(i.store, prefix, 1);
     return r.ok ? { ok: true } : { ok: false, reason: "replayed" };
   } catch (e) {
     console.error("organizer challenge store error", (e as Error)?.name);
@@ -115,7 +118,7 @@ const SIGNER_VAL_UDT = xdr.ScSpecTypeDef.scSpecTypeUdt(new xdr.ScSpecTypeUdt({ n
  * own lookup). Null = authoritatively absent; transport errors propagate (never mistaken for "absent").
  */
 export async function lookupSecp256r1Signer(
-  rpc: Pick<Server, "getLedgerEntries">,
+  rpc: Pick<Server, "getLedgerEntries" | "getLatestLedger">,
   spec: contract.Spec,
   contractId: string,
   keyId: string,
@@ -129,11 +132,23 @@ export async function lookupSecp256r1Signer(
         durability: durability === Durability.Temporary ? xdr.ContractDataDurability.temporary() : xdr.ContractDataDurability.persistent(),
       }),
     );
-    const { entries } = await rpc.getLedgerEntries(ledgerKey);
-    const entry = entries[0];
+    const res = await rpc.getLedgerEntries(ledgerKey);
+    const entry = res.entries[0];
     if (!entry) continue;
+    // A lapsed entry can still be returned until it is evicted; it is not a live signer.
+    if (entry.liveUntilLedgerSeq !== undefined && entry.liveUntilLedgerSeq < res.latestLedger) continue;
     const val = spec.scValToNative(entry.val.contractData().val(), SIGNER_VAL_UDT) as { tag: string; values: readonly unknown[] };
     if (val.tag !== "Secp256r1") return null;
+    // Only a full-power key identifies an organizer: no limits (values[2] = SignerLimits(None)).
+    const limits = (val.values[2] as readonly unknown[] | undefined)?.[0];
+    if (limits !== undefined && limits !== null) return null;
+    // values[1] = Option<u64> unix-seconds expiration, compared with the latest ledger close time from the same RPC
+    // (the wallet contract's own rule); only fetched when an expiration is set.
+    const exp = (val.values[1] as readonly unknown[] | undefined)?.[0];
+    if (exp !== undefined && exp !== null) {
+      const close = BigInt((await rpc.getLatestLedger()).closeTime);
+      if (close > BigInt(exp as bigint | number | string)) return null;
+    }
     const pk = new Uint8Array(val.values[0] as Uint8Array);
     return pk.length === 65 ? pk : null;
   }
@@ -209,8 +224,12 @@ export type OrganizerAuth = { organizer: string; keyId: string };
 /**
  * For future event routes: `const a = await requireOrganizer(req); if (a instanceof NextResponse) return a;`.
  * 404 off testnet, 503 when the secret is missing (fail closed), 401 without a valid session cookie.
+ * Money-moving and export/close routes MUST pass `{ recheckSigner: true }` so a removed/expired signer cannot keep a session.
  */
-export async function requireOrganizer(req: { headers: Headers }, opts: { now?: number } = {}): Promise<OrganizerAuth | NextResponse> {
+export async function requireOrganizer(
+  req: { headers: Headers },
+  opts: { now?: number; recheckSigner?: boolean; lookup?: SignerLookup } = {},
+): Promise<OrganizerAuth | NextResponse> {
   const off = await eventModeGate();
   if (off) return off;
   let secret: Buffer;
@@ -226,5 +245,28 @@ export async function requireOrganizer(req: { headers: Headers }, opts: { now?: 
     ?.slice(SESSION_COOKIE.length + 1);
   const s = token ? verifySession({ secret, token, now: opts.now ?? Date.now() }) : null;
   if (!s) return NextResponse.json({ error: "organizer sign-in required", code: "unauthorized" }, { status: 401 });
+  if (opts.recheckSigner) {
+    // Revocation: the cookie is valid for hours, so routes that move money or export data re-read the wallet and
+    // require the signing key to still be live, unexpired and unlimited. An unreadable chain denies (never stale-trust).
+    try {
+      if (!(await (opts.lookup ?? onchainSignerLookup)(s.organizer, s.keyId))) {
+        return NextResponse.json({ error: "organizer sign-in required", code: "signer_revoked" }, { status: 401 });
+      }
+    } catch (e) {
+      console.error("organizer signer recheck failed", (e as Error)?.name);
+      return NextResponse.json({ error: "temporarily unavailable", code: "unavailable" }, { status: 503 });
+    }
+  }
   return { organizer: s.organizer, keyId: s.keyId };
+}
+
+/**
+ * Login-CSRF guard for state-changing organizer calls (POST/DELETE): JSON content type (a cross-site HTML form
+ * cannot send it without a CORS preflight) AND an Origin equal to the canonical origin. 403 otherwise.
+ */
+export function csrfGate(req: { headers: Headers; url: string }): NextResponse | null {
+  const ct = (req.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+  const origin = req.headers.get("origin");
+  if (ct === "application/json" && origin && origin === expectedRp(new URL(req.url)).origins[0]) return null;
+  return NextResponse.json({ error: "forbidden", code: "bad_origin" }, { status: 403 });
 }

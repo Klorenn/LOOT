@@ -114,6 +114,29 @@ describe("challenge", () => {
     expect(await consumeChallenge({ secret: SECRET, challenge: c, store, now: T0 + 1000 })).toEqual({ ok: true });
     expect(await consumeChallenge({ secret: SECRET, challenge: c, store, now: T0 + 2000 })).toEqual({ ok: false, reason: "replayed" });
   });
+  it("burns through an atomic first-writer-wins marker when the store has one", async () => {
+    const written = new Set<string>();
+    const addOnce = vi.fn(async (k: string) => {
+      if (written.has(k)) return false;
+      written.add(k);
+      return true;
+    });
+    const store = { ...memMarkers(), addOnce };
+    const c = issueChallenge({ secret: SECRET, now: T0 });
+    const rs = await Promise.all([
+      consumeChallenge({ secret: SECRET, challenge: c, store, now: T0 }),
+      consumeChallenge({ secret: SECRET, challenge: c, store, now: T0 }),
+    ]);
+    expect(rs.filter((r) => r.ok)).toHaveLength(1);
+    expect(rs.find((r) => !r.ok)).toEqual({ ok: false, reason: "replayed" });
+    expect(addOnce).toHaveBeenCalledTimes(2);
+    expect(new Set(addOnce.mock.calls.map((c) => c[0])).size).toBe(1); // same fixed key
+  });
+  it("addOnce errors fail closed", async () => {
+    const store = { ...memMarkers(), addOnce: async () => { throw new Error("down"); } };
+    const c = issueChallenge({ secret: SECRET, now: T0 });
+    expect(await consumeChallenge({ secret: SECRET, challenge: c, store, now: T0 })).toEqual({ ok: false, reason: "unavailable" });
+  });
   it("is unique per issue", () => {
     expect(issueChallenge({ secret: SECRET, now: T0 })).not.toBe(issueChallenge({ secret: SECRET, now: T0 }));
   });
@@ -245,23 +268,52 @@ describe("signIn", () => {
 
 describe("lookupSecp256r1Signer (on-chain signer, via passkey-kit spec)", () => {
   const spec = new PasskeyClient({ contractId: CONTRACT, rpcUrl: "https://rpc.invalid", networkPassphrase: "Test SDF Network ; September 2015" }).spec;
-  const signerVal = (publicKey: Uint8Array) =>
+  const signerVal = (publicKey: Uint8Array, o: { exp?: bigint; limited?: boolean } = {}) =>
     spec.nativeToScVal(
-      { tag: "Secp256r1", values: [Buffer.from(publicKey), [undefined], [undefined]] },
+      {
+        tag: "Secp256r1",
+        values: [Buffer.from(publicKey), [o.exp], [o.limited ? new Map([[CONTRACT, undefined]]) : undefined]],
+      },
       xdr.ScSpecTypeDef.scSpecTypeUdt(new xdr.ScSpecTypeUdt({ name: "SignerVal" })),
     );
-  const rpcWith = (byDurability: { temporary?: xdr.ScVal; persistent?: xdr.ScVal }) => {
+  const rpcWith = (
+    byDurability: { temporary?: xdr.ScVal; persistent?: xdr.ScVal },
+    o: { latestLedger?: number; liveUntil?: number; closeTime?: string } = {},
+  ) => {
     const calls: string[] = [];
     return {
       calls,
+      getLatestLedger: async () => ({ sequence: o.latestLedger ?? 100, closeTime: o.closeTime ?? String(Math.floor(T0 / 1000)) }),
       getLedgerEntries: async (k: xdr.LedgerKey) => {
         const d = k.contractData().durability().name;
         calls.push(d);
         const v = d === "temporary" ? byDurability.temporary : byDurability.persistent;
-        return { entries: v ? [{ val: { contractData: () => ({ val: () => v }) } }] : [] };
+        return {
+          latestLedger: o.latestLedger ?? 100,
+          entries: v ? [{ liveUntilLedgerSeq: o.liveUntil, val: { contractData: () => ({ val: () => v }) } }] : [],
+        };
       },
     };
   };
+
+  it("accepts a signer whose expiration is in the future", async () => {
+    const rpc = rpcWith({ persistent: signerVal(pub65, { exp: BigInt(Math.floor(T0 / 1000) + 60) }) });
+    expect(await lookupSecp256r1Signer(rpc as never, spec, CONTRACT, KEY_ID)).not.toBeNull();
+  });
+  it("rejects an expired signer (latest ledger close time past the expiration)", async () => {
+    const rpc = rpcWith({ persistent: signerVal(pub65, { exp: BigInt(Math.floor(T0 / 1000) - 1) }) });
+    expect(await lookupSecp256r1Signer(rpc as never, spec, CONTRACT, KEY_ID)).toBeNull();
+  });
+  it("rejects a signer that carries limits (not a full-power key)", async () => {
+    const rpc = rpcWith({ persistent: signerVal(pub65, { limited: true }) });
+    expect(await lookupSecp256r1Signer(rpc as never, spec, CONTRACT, KEY_ID)).toBeNull();
+  });
+  it("ignores a temporary entry whose TTL already lapsed (liveUntil < latest ledger)", async () => {
+    const lapsed = rpcWith({ temporary: signerVal(pub65) }, { latestLedger: 100, liveUntil: 99 });
+    expect(await lookupSecp256r1Signer(lapsed as never, spec, CONTRACT, KEY_ID)).toBeNull();
+    const live = rpcWith({ temporary: signerVal(pub65) }, { latestLedger: 100, liveUntil: 100 });
+    expect(await lookupSecp256r1Signer(live as never, spec, CONTRACT, KEY_ID)).not.toBeNull();
+  });
 
   it("returns the 65-byte public key of a persistent signer", async () => {
     const rpc = rpcWith({ persistent: signerVal(pub65) });
@@ -307,6 +359,28 @@ describe("requireOrganizer", () => {
     const t = tok();
     delete process.env.ORGANIZER_SESSION_SECRET;
     const r = await requireOrganizer(reqWith(`${SESSION_COOKIE}=${t}`));
+    expect("status" in r && r.status).toBe(503);
+  });
+  it("does not touch the chain by default", async () => {
+    const lookup = vi.fn(lookupOk);
+    await requireOrganizer(reqWith(`${SESSION_COOKIE}=${tok()}`), { lookup });
+    expect(lookup).not.toHaveBeenCalled();
+  });
+  it("recheckSigner: passes while the signer is still live", async () => {
+    const lookup = vi.fn(lookupOk);
+    const r = await requireOrganizer(reqWith(`${SESSION_COOKIE}=${tok()}`), { recheckSigner: true, lookup });
+    expect("organizer" in r && r.organizer).toBe(CONTRACT);
+    expect(lookup).toHaveBeenCalledWith(CONTRACT, KEY_ID);
+  });
+  it("recheckSigner: 401 once the signer was removed, expired or limited", async () => {
+    const r = await requireOrganizer(reqWith(`${SESSION_COOKIE}=${tok()}`), { recheckSigner: true, lookup: async () => null });
+    expect("status" in r && r.status).toBe(401);
+  });
+  it("recheckSigner: 503 when the chain cannot be read (never trusts a stale session)", async () => {
+    const lookup = async () => {
+      throw new Error("rpc down");
+    };
+    const r = await requireOrganizer(reqWith(`${SESSION_COOKIE}=${tok()}`), { recheckSigner: true, lookup });
     expect("status" in r && r.status).toBe(503);
   });
   it("404 on mainnet, even with a valid cookie", async () => {
