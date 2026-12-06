@@ -15,9 +15,15 @@ describe("relayMaxFee", () => {
     for (const k of ["claim", "create_chest", "close_chest", "transfer"] as const) expect(relayMaxFee(T, k)).toBe(BigInt(100_000_000));
     expect(relayMaxFee(T)).toBe(BigInt(100_000_000));
   });
-  it("testnet wallet deploy cap = measured cost (3,434,759 stroops) + margin, not a 600 XLM blank check", () => {
-    expect(relayMaxFee(T, "wallet_deploy")).toBe(BigInt(10_000_000));
-    expect(relayMaxFee(T, "wallet_deploy")).toBeGreaterThan(BigInt(3_434_759));
+  it("testnet wallet deploy cap = measured cost (8,188,919 stroops, 2026-12-06) with >=3x headroom, not a 600 XLM blank check", () => {
+    const cap = relayMaxFee(T, "wallet_deploy");
+    expect(cap).toBe(BigInt(30_000_000));
+    expect(cap).toBeGreaterThanOrEqual(BigInt(8_188_919) * BigInt(3));
+    expect(cap).toBeLessThan(relayMaxFee(T, "claim"));
+  });
+  it("mainnet wallet deploy cap stays 10,000,000 and ignores the testnet deploy variable", () => {
+    process.env.RELAY_MAX_DEPLOY_FEE_STROOPS = "999999999";
+    expect(relayMaxFee(M, "wallet_deploy")).toBe(BigInt(10_000_000));
   });
   it("testnet v2 claims: cap covers the passkey claim measured 2026-12-06 (26,425,250 stroops) with margin, stays under the 10 XLM generic cap", () => {
     const cap = relayMaxFee(T, "claim_v2");
