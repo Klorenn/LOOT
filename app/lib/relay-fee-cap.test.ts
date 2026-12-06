@@ -7,6 +7,7 @@ afterEach(() => {
   delete process.env.RELAY_MAX_FEE_STROOPS;
   delete process.env.RELAY_MAX_DEPLOY_FEE_STROOPS;
   delete process.env.RELAY_MAX_FEE_STROOPS_MAINNET;
+  delete process.env.RELAY_MAX_CLAIM_V2_FEE_STROOPS;
 });
 
 describe("relayMaxFee", () => {
@@ -18,9 +19,20 @@ describe("relayMaxFee", () => {
     expect(relayMaxFee(T, "wallet_deploy")).toBe(BigInt(10_000_000));
     expect(relayMaxFee(T, "wallet_deploy")).toBeGreaterThan(BigInt(3_434_759));
   });
-  it("testnet v2 claims have a tight cap near the measured 895,284-stroop resource fee", () => {
-    expect(relayMaxFee(T, "claim_v2")).toBe(BigInt(5_000_000));
-    expect(relayMaxFee(T, "claim_v2")).toBeGreaterThan(BigInt(895_284));
+  it("testnet v2 claims: cap covers the passkey claim measured 2026-12-06 (26,425,250 stroops) with margin, stays under the 10 XLM generic cap", () => {
+    const cap = relayMaxFee(T, "claim_v2");
+    expect(cap).toBe(BigInt(50_000_000));
+    expect(cap).toBeGreaterThanOrEqual(BigInt(26_425_250)); // accepted
+    expect(cap).toBeLessThan(relayMaxFee(T, "claim"));
+    expect(BigInt(52_850_500)).toBeGreaterThan(cap); // 2x today's fee is refused
+  });
+  it("testnet v2 claim cap env override still applies", () => {
+    process.env.RELAY_MAX_CLAIM_V2_FEE_STROOPS = "7000000";
+    expect(relayMaxFee(T, "claim_v2")).toBe(BigInt(7_000_000));
+  });
+  it("mainnet v2 claim cap is unchanged (0.3 XLM) and ignores the testnet claim variable", () => {
+    process.env.RELAY_MAX_CLAIM_V2_FEE_STROOPS = "999999999";
+    expect(relayMaxFee(M, "claim_v2")).toBe(BigInt(3_000_000));
   });
   it("mainnet defaults are unchanged and ignore testnet variables", () => {
     process.env.RELAY_MAX_FEE_STROOPS = "999999999999";

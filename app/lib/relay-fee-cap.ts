@@ -22,10 +22,14 @@ export function relayMaxFee(c: Pick<NetConfig, "IS_MAINNET">, kind?: RelayFeeKin
     return BigInt(envNum(process.env.RELAY_MAX_FEE_STROOPS_MAINNET) || 3_000_000);
   }
   if (kind === "wallet_deploy") return BigInt(envNum(process.env.RELAY_MAX_DEPLOY_FEE_STROOPS) || 10_000_000);
-  // Registry v2 claim (player-signed, recipient.require_auth): measured on testnet 2026-10-28 (app/scripts/
-  // e2e-claim-auth.mjs, G recipient, with the 1e8 instruction leeway): resource fee 895,284 stroops. Cap 0.5 XLM
-  // = ~5.6x that, room for a passkey __check_auth (secp256r1) and fee drift, far below the 10 XLM generic cap that
-  // a hostile recipient contract could otherwise burn.
-  if (kind === "claim_v2") return BigInt(envNum(process.env.RELAY_MAX_CLAIM_V2_FEE_STROOPS) || 5_000_000);
+  // Registry v2 claim (player-signed, recipient.require_auth). Measurements on testnet, resource fee incl. the 1e8
+  // instruction leeway (the fee is the simulated minResourceFee, the route adds no multiplier on top):
+  //  - 2026-10-28, G recipient (app/scripts/e2e-claim-auth.mjs): 895,284 stroops.
+  //  - 2026-12-06, passkey (C) recipient, from the failing CI e2e: 26,425,250 stroops (2.64 XLM). A passkey claim runs
+  //    the wallet's __check_auth (secp256r1) next to the BN254 proof check, and testnet resource prices rose.
+  // Cap 5 XLM = ~1.9x the passkey measurement for further drift; still half the 10 XLM generic cap. Sponsored
+  // recipients are only G accounts or the canonical wallet wasm (lib/claim-recipient.ts), so a hostile contract
+  // cannot inflate this. Mainnet does not use this branch (it returns above).
+  if (kind === "claim_v2") return BigInt(envNum(process.env.RELAY_MAX_CLAIM_V2_FEE_STROOPS) || 50_000_000);
   return BigInt(envNum(process.env.RELAY_MAX_FEE_STROOPS) || 100_000_000);
 }
