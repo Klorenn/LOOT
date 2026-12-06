@@ -1,0 +1,278 @@
+#!/usr/bin/env bash
+# Loot · testnet bootstrap kit: one command from an empty (local quickstart or testnet) network to a working
+# registry v2 + ceremony verifier + wallet wasm + funded relayer/channels/event pool + a demo chest.
+#
+#   scripts/testnet/bootstrap [--network local|testnet] [--channels N] [--wasm-dir DIR] [--no-wait]
+#
+# TESTNET / LOCAL ONLY. There is no mainnet mode and no way to point this at one: the RPC passphrase is checked
+# and a "Public Global" network is refused. Mainnet deploys use scripts/mainnet/*.
+#
+#   local    (default) stellar/quickstart on http://localhost:8000 (override: LOCAL_URL=http://host:port)
+#   testnet  the public testnet + its friendbot (override: RPC_URL, FRIENDBOT_URL)
+#
+# What it does:
+#   1. builds contracts/verifier-mainnet (the multiparty-2026-12 ceremony vk) and contracts/chest (registry v2)
+#      (or takes chestzk_verifier.wasm / chestzk_chest.wasm from --wasm-dir)
+#   2. checks the ceremony inputs: verification_key.json sha256 vs SHA256SUMS, manifest vk_sha256 vs the pinned value
+#   3. funds a fresh deployer through friendbot, deploys the verifier and registry v2 (constructor: verifier + native SAC)
+#   4. fails unless the deployed verifier's vk_fingerprint() equals the ceremony value
+#   5. re-uploads the canonical passkey-kit wallet wasm (hash = WALLET_WASM_HASH of app/lib/network.ts)
+#   6. creates and funds the relayer, N channel accounts and the event pool account
+#   7. seeds one demo chest (known public answer) on registry v2
+#   8. writes out/<network>.json (contract ids, public keys: safe to share) and out/<network>.env (app env vars)
+#
+# Secrets (deployer, relayer, channels, event pool) go ONLY to out/<network>.secrets.json (mode 0600, gitignored by
+# scripts/testnet/out/). They are never printed. Stellar CLI gets them through the STELLAR_ACCOUNT env var.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$HERE/../.." && pwd)"
+cd "$ROOT"
+export PATH="$HOME/.cargo/bin:$PATH" # rustup shims first (the pinned 1.92.0 toolchain), as scripts/mainnet does
+
+NETWORK=local
+CHANNELS=10
+WASM_DIR=""
+WAIT=1
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --network) NETWORK="${2:-}"; shift 2 ;;
+    --channels) CHANNELS="${2:-}"; shift 2 ;;
+    --wasm-dir) WASM_DIR="${2:-}"; shift 2 ;;
+    --no-wait) WAIT=0; shift ;;
+    -h|--help) sed -n 2,26p "$0"; exit 0 ;;
+    *) echo "unknown arg: $1" >&2; exit 2 ;;
+  esac
+done
+
+die()  { echo "REFUSING: $*" >&2; exit 1; }
+warn() { echo "WARNING: $*" >&2; }
+step() { echo; echo "== $* =="; }
+need() { command -v "$1" >/dev/null 2>&1 || die "missing tool: $1"; }
+sha256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | awk '{print $1}'; else shasum -a 256 "$1" | awk '{print $1}'; fi; }
+[[ "$CHANNELS" =~ ^[0-9]+$ ]] || die "--channels must be a number"
+
+# pinned: the ceremony vk (circuits/ceremony/multiparty-2026-12/verification_key.json) as hashed by soroban-verifier-gen
+EXPECTED_VK_FP="79408e0a231b5e2c6c2e82e68ea6007ee33f79a818ab92cca6bda4141e98aa9e"
+# canonical passkey-kit smart wallet wasm; must stay equal to WALLET_WASM_HASH in app/lib/network.ts
+WALLET_WASM_HASH="97ce047884106b1c6c3bb40b8973cc48db1c4dad95c9e20462bf2c701daa764e"
+MANIFEST="contracts/verifier-mainnet/verifier-manifest.json"
+CEREMONY_DIR="circuits/ceremony/multiparty-2026-12"
+TESTNET_RPC_FOR_WALLET_FETCH="https://soroban-testnet.stellar.org"
+
+case "$NETWORK" in
+  local)
+    LOCAL_URL="${LOCAL_URL:-http://localhost:8000}"
+    PASSPHRASE="Standalone Network ; February 2017"
+    RPC_URL="${RPC_URL:-$LOCAL_URL/rpc}"
+    HORIZON_URL="${HORIZON_URL:-$LOCAL_URL}"
+    FRIENDBOT_URL="${FRIENDBOT_URL:-$LOCAL_URL/friendbot}" ;;
+  testnet)
+    PASSPHRASE="Test SDF Network ; September 2015"
+    RPC_URL="${RPC_URL:-https://soroban-testnet.stellar.org}"
+    HORIZON_URL="${HORIZON_URL:-https://horizon-testnet.stellar.org}"
+    FRIENDBOT_URL="${FRIENDBOT_URL:-https://friendbot.stellar.org}" ;;
+  *) die "--network must be local or testnet (got '$NETWORK'); there is no mainnet mode" ;;
+esac
+
+OUT="$HERE/out"
+OUT_JSON="$OUT/$NETWORK.json"
+OUT_ENV="$OUT/$NETWORK.env"
+SECRETS="$OUT/$NETWORK.secrets.json"
+BUILD_DIR="$OUT/build-$NETWORK"
+[ ! -e "$OUT_JSON" ] || die "$OUT_JSON exists: move scripts/testnet/out/$NETWORK.* away to bootstrap again"
+[ ! -e "$SECRETS" ] || die "$SECRETS exists: move scripts/testnet/out/$NETWORK.* away to bootstrap again"
+
+need stellar; need jq; need curl; need node; need npm
+T0=$(date +%s)
+NET=(--rpc-url "$RPC_URL" --network-passphrase "$PASSPHRASE")
+
+rpc() { curl -fsS -X POST "$RPC_URL" -H 'content-type: application/json' -d "$1"; }
+
+# ---------------------------------------------------------------- network
+step "network ($NETWORK)"
+if [ "$WAIT" = 1 ]; then
+  echo "  waiting for RPC and friendbot (up to 10 min)..."
+  for i in $(seq 1 120); do
+    H="$(rpc '{"jsonrpc":"2.0","id":1,"method":"getHealth"}' 2>/dev/null | jq -r '.result.status // empty' || true)"
+    # friendbot answers 400 (missing/bad addr) once it is up; connection refused / 502 / 404 mean "not yet"
+    F="$(curl -s -o /dev/null -w '%{http_code}' "$FRIENDBOT_URL" || true)"
+    if [ "$H" = healthy ] && [ "$F" != 000 ] && [ "$F" != 404 ] && [ "$F" != 502 ] && [ "$F" != 503 ]; then break; fi
+    [ "$i" != 120 ] || die "network not ready after 10 min (rpc: '${H:-down}', friendbot http: $F)"
+    sleep 5
+  done
+fi
+GOT_PASS="$(rpc '{"jsonrpc":"2.0","id":1,"method":"getNetwork"}' | jq -r '.result.passphrase')" || die "RPC $RPC_URL unreachable"
+[ "$GOT_PASS" = "$PASSPHRASE" ] || die "RPC passphrase '$GOT_PASS' != expected '$PASSPHRASE' for $NETWORK"
+case "$GOT_PASS" in *"Public Global"*) die "mainnet is never allowed here" ;; esac
+PROTO="$(rpc '{"jsonrpc":"2.0","id":1,"method":"getNetwork"}' | jq -r '.result.protocolVersion')"
+echo "  rpc $RPC_URL ok, protocol $PROTO"
+[ "${PROTO:-0}" -ge 25 ] || die "protocol $PROTO < 25: the BN254 host functions the verifier needs are missing (use stellar/quickstart:testing)"
+
+# ---------------------------------------------------------------- ceremony inputs
+step "ceremony inputs"
+VK_FILE="$CEREMONY_DIR/verification_key.json"
+[ -f "$VK_FILE" ] || die "missing $VK_FILE"
+VK_SHA="$(sha256 "$VK_FILE")"
+PINNED="$(awk '$2=="verification_key.json"{print $1}' "$CEREMONY_DIR/SHA256SUMS" | tail -1)"
+[ -n "$PINNED" ] || die "$CEREMONY_DIR/SHA256SUMS has no verification_key.json entry"
+[ "$PINNED" = "$VK_SHA" ] || die "verification_key.json sha256 $VK_SHA != SHA256SUMS $PINNED"
+echo "  verification_key.json sha256 $VK_SHA matches SHA256SUMS"
+ZKEY_PINNED="$(awk '$2=="chest_final.zkey"{print $1}' "$CEREMONY_DIR/SHA256SUMS" | tail -1)"
+[ "$ZKEY_PINNED" = "$(sha256 "$CEREMONY_DIR/chest_final.zkey")" ] || die "chest_final.zkey sha256 != SHA256SUMS"
+echo "  chest_final.zkey matches SHA256SUMS"
+MAN_FP="$(jq -r '.vk_sha256 // empty' "$MANIFEST")"
+[ "$MAN_FP" = "$EXPECTED_VK_FP" ] || die "$MANIFEST vk_sha256 '$MAN_FP' != pinned $EXPECTED_VK_FP"
+MAIN_FP="$(jq -r '.vkFingerprint // empty' deployments/verifier-mainnet.json 2>/dev/null || true)"
+[ -z "$MAIN_FP" ] || [ "$MAIN_FP" = "$EXPECTED_VK_FP" ] || die "deployments/verifier-mainnet.json vkFingerprint $MAIN_FP != pinned $EXPECTED_VK_FP"
+echo "  manifest vk_sha256 == pinned == mainnet record: $EXPECTED_VK_FP"
+if command -v soroban-verifier-gen >/dev/null 2>&1; then
+  GEN="$(mktemp -d)/gen"
+  soroban-verifier-gen --vk "$VK_FILE" --out "$GEN" --crate-name chestzk-verifier >/dev/null 2>&1 || die "soroban-verifier-gen failed"
+  [ "$(jq -r .vk_sha256 "$GEN/verifier-manifest.json")" = "$EXPECTED_VK_FP" ] || die "fresh soroban-verifier-gen run on $VK_FILE does not give $EXPECTED_VK_FP"
+  echo "  fresh soroban-verifier-gen run on the vk gives the same vk_sha256"
+else
+  warn "soroban-verifier-gen not installed: vk_sha256 not re-derived from the vk file (the on-chain check below still runs)"
+fi
+
+# ---------------------------------------------------------------- wasm
+step "contract wasm"
+if [ -n "$WASM_DIR" ]; then
+  VER_WASM="$WASM_DIR/chestzk_verifier.wasm"; REG_WASM="$WASM_DIR/chestzk_chest.wasm"
+else
+  mkdir -p "$BUILD_DIR"
+  echo "  building contracts/verifier-mainnet and contracts/chest (pinned rust 1.92.0, wasm32v1-none)"
+  stellar contract build --manifest-path contracts/verifier-mainnet/Cargo.toml --out-dir "$BUILD_DIR" >/dev/null
+  stellar contract build --manifest-path contracts/chest/Cargo.toml --out-dir "$BUILD_DIR" >/dev/null
+  VER_WASM="$BUILD_DIR/chestzk_verifier.wasm"; REG_WASM="$BUILD_DIR/chestzk_chest.wasm"
+fi
+[ -f "$VER_WASM" ] || die "missing $VER_WASM"
+[ -f "$REG_WASM" ] || die "missing $REG_WASM"
+VER_HASH="$(sha256 "$VER_WASM")"; REG_HASH="$(sha256 "$REG_WASM")"
+echo "  verifier wasm sha256 $VER_HASH"
+echo "  registry wasm sha256 $REG_HASH"
+
+# wallet wasm: fetched read-only from public testnet by hash (it is already uploaded there), checked, then re-uploaded
+step "passkey-kit wallet wasm"
+WALLET_WASM="${WALLET_WASM:-$OUT/wallet-$WALLET_WASM_HASH.wasm}"
+mkdir -p "$OUT"
+if [ ! -f "$WALLET_WASM" ]; then
+  echo "  fetching wasm $WALLET_WASM_HASH from public testnet (read-only)"
+  stellar contract fetch --wasm-hash "$WALLET_WASM_HASH" --out-file "$WALLET_WASM" \
+    --rpc-url "$TESTNET_RPC_FOR_WALLET_FETCH" --network-passphrase "Test SDF Network ; September 2015" >/dev/null 2>&1 \
+    || die "could not fetch wallet wasm $WALLET_WASM_HASH from testnet (set WALLET_WASM=/path/to/wallet.wasm)"
+fi
+[ "$(sha256 "$WALLET_WASM")" = "$WALLET_WASM_HASH" ] || die "wallet wasm sha256 != $WALLET_WASM_HASH (app/lib/network.ts WALLET_WASM_HASH)"
+echo "  wallet wasm sha256 matches WALLET_WASM_HASH"
+
+# ---------------------------------------------------------------- accounts
+step "accounts (keys -> $SECRETS, mode 0600, never printed)"
+PUBKEYS="$(cd "$HERE" && { [ -d node_modules ] || npm ci --no-audit --no-fund --silent >&2; } && node lib/keygen.mjs "$NETWORK" "$CHANNELS")"
+DEPLOYER="$(jq -r .deployer <<<"$PUBKEYS")"
+RELAYER="$(jq -r .relayer <<<"$PUBKEYS")"
+POOL="$(jq -r .eventPool <<<"$PUBKEYS")"
+echo "  deployer $DEPLOYER"
+echo "  relayer  $RELAYER"
+echo "  pool     $POOL"
+echo "  channels $CHANNELS"
+
+fund() { # G-address; friendbot with retries
+  local a="$1" code
+  for _ in $(seq 1 15); do
+    code="$(curl -s -o /dev/null -w '%{http_code}' "$FRIENDBOT_URL?addr=$a" || true)"
+    [ "$code" = 200 ] && return 0
+    sleep 2
+  done
+  return 1
+}
+PIDS=()
+for a in $(jq -r '.deployer, .relayer, .eventPool, .channels[]' <<<"$PUBKEYS"); do
+  fund "$a" & PIDS+=($!)
+done
+for p in "${PIDS[@]}"; do wait "$p" || die "friendbot funding failed"; done
+echo "  funded deployer, relayer, event pool and $CHANNELS channel accounts through friendbot"
+
+# the deployer secret only ever lives in this variable and the CLI's environment
+STELLAR_ACCOUNT="$(cd "$HERE" && node lib/secret.mjs "$NETWORK" deployer)"
+export STELLAR_ACCOUNT
+
+# ---------------------------------------------------------------- native SAC
+step "native XLM SAC"
+XLM="$(stellar contract id asset --asset native "${NET[@]}")"
+if stellar contract asset deploy --asset native "${NET[@]}" >/dev/null 2>"$BUILD_DIR.sac.err"; then
+  echo "  deployed native SAC $XLM"
+else
+  if grep -qiE "already|exists|ExistingValue" "$BUILD_DIR.sac.err" 2>/dev/null; then
+    echo "  native SAC already deployed: $XLM"
+  else
+    cat "$BUILD_DIR.sac.err" >&2; die "could not deploy the native SAC"
+  fi
+fi
+rm -f "$BUILD_DIR.sac.err"
+
+# ---------------------------------------------------------------- verifier
+step "deploy verifier (ceremony vk)"
+GOT="$(stellar contract upload --wasm "$VER_WASM" "${NET[@]}" 2>/dev/null | tail -1)"
+[ "$GOT" = "$VER_HASH" ] || die "uploaded verifier hash $GOT != local $VER_HASH"
+VERIFIER="$(stellar contract deploy --wasm-hash "$VER_HASH" "${NET[@]}" 2>/dev/null | tail -1)"
+[[ "$VERIFIER" =~ ^C[A-Z2-7]{55}$ ]] || die "unexpected verifier deploy output: $VERIFIER"
+echo "  verifier $VERIFIER"
+ONCHAIN_FP="$(stellar contract invoke --id "$VERIFIER" "${NET[@]}" --send=no -- vk_fingerprint 2>/dev/null | tail -1 | tr -d '"')"
+[ "$ONCHAIN_FP" = "$EXPECTED_VK_FP" ] || die "verifier vk_fingerprint() '$ONCHAIN_FP' != ceremony value $EXPECTED_VK_FP"
+echo "  vk_fingerprint() == ceremony value $ONCHAIN_FP  OK"
+
+# ---------------------------------------------------------------- registry v2
+step "deploy registry v2 (constructor: verifier + native SAC)"
+GOT="$(stellar contract upload --wasm "$REG_WASM" "${NET[@]}" 2>/dev/null | tail -1)"
+[ "$GOT" = "$REG_HASH" ] || die "uploaded registry hash $GOT != local $REG_HASH"
+REGISTRY="$(stellar contract deploy --wasm-hash "$REG_HASH" "${NET[@]}" 2>/dev/null -- --verifier "$VERIFIER" --token "$XLM" | tail -1)"
+[[ "$REGISTRY" =~ ^C[A-Z2-7]{55}$ ]] || die "unexpected registry deploy output: $REGISTRY"
+echo "  registry $REGISTRY"
+RO() { stellar contract invoke --id "$REGISTRY" "${NET[@]}" --send=no -- "$@" 2>/dev/null | tail -1 | tr -d '"'; }
+[ "$(RO verifier)" = "$VERIFIER" ] || die "registry verifier() != $VERIFIER"
+[ "$(RO token)" = "$XLM" ] || die "registry token() != native SAC $XLM"
+[ "$(RO version)" = 2 ] || die "registry version() != 2"
+echo "  registry verifier(), token(), version()=2 OK"
+
+# ---------------------------------------------------------------- wallet wasm
+step "upload passkey-kit wallet wasm"
+GOT="$(stellar contract upload --wasm "$WALLET_WASM" "${NET[@]}" 2>/dev/null | tail -1)"
+[ "$GOT" = "$WALLET_WASM_HASH" ] || die "uploaded wallet wasm hash $GOT != $WALLET_WASM_HASH"
+echo "  wallet wasm hash on $NETWORK: $GOT"
+
+# ---------------------------------------------------------------- write public record, then seed
+step "write $OUT_JSON"
+jq -n --arg net "$NETWORK" --arg pass "$PASSPHRASE" --arg rpc "$RPC_URL" --arg hz "$HORIZON_URL" --arg fb "$FRIENDBOT_URL" \
+  --arg ver "$VERIFIER" --arg reg "$REGISTRY" --arg xlm "$XLM" --arg vfp "$ONCHAIN_FP" --arg vh "$VER_HASH" --arg rh "$REG_HASH" \
+  --arg ww "$WALLET_WASM_HASH" --argjson proto "$PROTO" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson keys "$PUBKEYS" '{
+    network:$net, passphrase:$pass, rpcUrl:$rpc, horizonUrl:$hz, friendbotUrl:$fb, protocolVersion:$proto,
+    verifier:$ver, registryV2:$reg, xlm:$xlm,
+    vkFingerprint:$vfp, verifierWasmHash:$vh, registryWasmHash:$rh, walletWasmHash:$ww,
+    accounts:{ deployer:$keys.deployer, relayer:$keys.relayer, eventPool:$keys.eventPool, channels:$keys.channels },
+    bootstrappedAt:$at
+  }' > "$OUT_JSON"
+
+step "seed demo chest"
+(cd "$HERE" && node lib/seed-demo.mjs "$NETWORK")
+
+# the app reads NEXT_PUBLIC_* from its env (app/lib/network.ts): this file is what to source or paste, no secrets in it
+{
+  echo "# generated by scripts/testnet/bootstrap for network '$NETWORK'. Public ids only."
+  echo "NEXT_PUBLIC_RPC_URL=$RPC_URL"
+  echo "NEXT_PUBLIC_HORIZON_URL=$HORIZON_URL"
+  echo "NEXT_PUBLIC_REGISTRY_V2_ID=$REGISTRY"
+  echo "NEXT_PUBLIC_VERIFIER_V2_ID=$VERIFIER"
+  echo "NEXT_PUBLIC_REGISTRY_VERSION=2"
+} > "$OUT_ENV"
+
+# finish the record with the wall clock
+SECS=$(( $(date +%s) - T0 ))
+jq --argjson s "$SECS" '.durationSeconds=$s' "$OUT_JSON" > "$OUT_JSON.tmp" && mv "$OUT_JSON.tmp" "$OUT_JSON"
+chmod 600 "$SECRETS" 2>/dev/null || true
+
+step "done in ${SECS}s"
+jq '{network, rpcUrl, verifier, registryV2, xlm, vkFingerprint, walletWasmHash, demo:{chestId:.demo.chestId, kdf:.demo.kdf}, durationSeconds}' "$OUT_JSON"
+echo "  record : $OUT_JSON (public)"
+echo "  app env: $OUT_ENV (public)"
+echo "  keys   : $SECRETS (SECRET, gitignored)"
+echo "next: node scripts/testnet/e2e-claim.mjs --network $NETWORK"

@@ -1,0 +1,13 @@
+{
+  "name": "loot-testnet-bootstrap",
+  "private": true,
+  "type": "module",
+  "description": "Helpers for scripts/testnet/bootstrap and e2e-claim.mjs (local quickstart / testnet only).",
+  "scripts": {
+    "e2e": "node e2e-claim.mjs"
+  },
+  "dependencies": {
+    "@findloot/sdk": "file:../../packages/sdk",
+    "@stellar/stellar-sdk": "^16.4.1"
+  }
+}
