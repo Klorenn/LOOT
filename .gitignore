@@ -26,3 +26,6 @@ loot-handoff.zip
 
 # local agent tooling
 .atl/
+
+scripts/testnet/out/
+scripts/testnet/node_modules/

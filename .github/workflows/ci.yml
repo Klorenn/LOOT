@@ -206,3 +206,66 @@ jobs:
       - name: Show app log on failure
         if: failure() && steps.gate.outputs.enabled == 'true'
         run: tail -n 200 "$GITHUB_WORKSPACE/app.log" || echo "no app log"
+
+  # Bootstrap kit (docs/EVENT-MODE-SPEC.md, "Bootstrap kit"): a fresh local stellar/quickstart network (Protocol 25+,
+  # own friendbot), then scripts/testnet/bootstrap (ceremony verifier + registry v2 + wallet wasm + funded accounts +
+  # demo chest) and an SDK claim end to end. Local network only: no secrets, no testnet, no mainnet. Hermetic: the wallet wasm is committed under scripts/testnet/wasm/.
+  # Wall clock from starting quickstart to the finished claim must stay under 15 minutes.
+  # ubuntu-24.04: ubuntu-latest is 26.04, which breaks other tooling in this repo.
+  bootstrap-local:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      STELLAR_CLI_VERSION: 28.1.0 # same CLI as the release build (docs/REPRODUCIBLE-BUILD.md)
+      BUDGET_SECONDS: "900"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the clock
+        run: echo "BOOTSTRAP_T0=$(date +%s)" >> "$GITHUB_ENV"
+      - name: Start stellar/quickstart (local, Protocol 25+)
+        run: docker run --rm -d --name quickstart -p 8000:8000 stellar/quickstart:testing --local
+      - uses: dtolnay/rust-toolchain@1.92.0 # pinned like contracts/*/rust-toolchain.toml
+        with:
+          targets: wasm32v1-none
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            contracts/verifier-mainnet
+            contracts/chest
+      - name: Install stellar-cli
+        run: |
+          curl -fsSL "https://github.com/stellar/stellar-cli/releases/download/v${STELLAR_CLI_VERSION}/stellar-cli-${STELLAR_CLI_VERSION}-x86_64-unknown-linux-gnu.tar.gz" \
+            | tar xz -C "$RUNNER_TEMP"
+          sudo install -m 0755 "$RUNNER_TEMP/stellar" /usr/local/bin/stellar
+          stellar --version
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: scripts/testnet/package-lock.json
+      - run: npm ci
+        working-directory: scripts/testnet
+      - name: Bootstrap (waits for the quickstart RPC and friendbot itself)
+        run: scripts/testnet/bootstrap --network local
+      - name: SDK claim end to end
+        run: node e2e-claim.mjs --network local
+        working-directory: scripts/testnet
+      - name: Wall clock must be under 15 minutes
+        run: |
+          elapsed=$(( $(date +%s) - BOOTSTRAP_T0 ))
+          echo "bootstrap-local wall clock: ${elapsed}s (budget ${BUDGET_SECONDS}s)" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$elapsed" -gt "$BUDGET_SECONDS" ]; then
+            echo "::error::bootstrap-local took ${elapsed}s, budget is ${BUDGET_SECONDS}s"
+            exit 1
+          fi
+      - name: Show quickstart log on failure
+        if: failure()
+        run: docker logs quickstart 2>&1 | tail -n 200 || true
+      # Public record only (contract ids, public keys). local.secrets.json is NOT uploaded.
+      - name: Upload local.json (no secrets)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bootstrap-local
+          path: scripts/testnet/out/local.json
+          if-no-files-found: warn

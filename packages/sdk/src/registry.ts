@@ -20,13 +20,15 @@ export type RegistryClientOptions = {
 export function createRegistryClient(opts: RegistryClientOptions): RegistryClient {
   const net = resolveNetwork(opts.network);
   const contractId = opts.contractId ?? requireMainnetDeployment(net).registryV2;
+  const rpcUrl = opts.rpcUrl ?? net.rpcUrl;
   return new Client({
     contractId,
     networkPassphrase: net.passphrase,
-    rpcUrl: opts.rpcUrl ?? net.rpcUrl,
+    rpcUrl,
     publicKey: opts.publicKey,
     signTransaction: opts.signTransaction,
     signAuthEntry: opts.signAuthEntry,
-    allowHttp: opts.allowHttp,
+    // A plain-http RPC (local quickstart) needs allowHttp; claimChest already does the same for its own Server.
+    allowHttp: opts.allowHttp ?? rpcUrl.startsWith("http://"),
   });
 }
