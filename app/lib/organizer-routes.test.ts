@@ -36,9 +36,15 @@ import { SESSION_COOKIE } from "@/lib/organizer-auth";
 
 const SECRET = "s".repeat(40);
 const CONTRACT = StrKey.encodeContract(Buffer.alloc(32, 3));
-const req = (path: string, init: { method?: string; body?: unknown; ip?: string; cookie?: string } = {}) => {
+const req = (path: string, init: { method?: string; body?: unknown; ip?: string; cookie?: string; ct?: string | null; origin?: string | null } = {}) => {
   const headers = new Headers({ "x-forwarded-for": init.ip ?? "9.9.9.9", host: "localhost:3000" });
   if (init.cookie) headers.set("cookie", init.cookie);
+  if ((init.method ?? "POST") !== "GET") {
+    const ct = init.ct === undefined ? "application/json" : init.ct;
+    const origin = init.origin === undefined ? "http://localhost:3000" : init.origin;
+    if (ct) headers.set("content-type", ct);
+    if (origin) headers.set("origin", origin);
+  }
   return new Request(`http://localhost:3000${path}`, {
     method: init.method ?? "POST",
     headers,
@@ -63,7 +69,7 @@ describe("mainnet gate: every organizer route is a 404", () => {
   it("challenge", async () => expect((await challengePOST(req("/api/organizer/challenge"))).status).toBe(404));
   it("session POST", async () => expect((await sessionPOST(req("/api/organizer/session", { body: {} }))).status).toBe(404));
   it("session GET", async () => expect((await GET(req("/api/organizer/session", { method: "GET" }))).status).toBe(404));
-  it("session DELETE", async () => expect((await DELETE()).status).toBe(404));
+  it("session DELETE", async () => expect((await DELETE(req("/api/organizer/session", { method: "DELETE" }))).status).toBe(404));
 });
 
 describe("POST /api/organizer/challenge", () => {
@@ -101,7 +107,11 @@ describe("/api/organizer/session", () => {
     expect(res.headers.get("set-cookie")).toBeNull();
   });
   it("POST with invalid JSON is 400", async () => {
-    const r = new Request("http://localhost:3000/api/organizer/session", { method: "POST", headers: { host: "localhost:3000" }, body: "{" });
+    const r = new Request("http://localhost:3000/api/organizer/session", {
+      method: "POST",
+      headers: { host: "localhost:3000", "content-type": "application/json", origin: "http://localhost:3000" },
+      body: "{",
+    });
     expect((await sessionPOST(r as never)).status).toBe(400);
   });
   it("POST fails closed (503) without the secret", async () => {
@@ -121,7 +131,7 @@ describe("/api/organizer/session", () => {
     expect((await GET(req("/api/organizer/session", { method: "GET" }))).status).toBe(401);
   });
   it("DELETE clears the cookie with the same strict attributes", async () => {
-    const res = await DELETE();
+    const res = await DELETE(req("/api/organizer/session", { method: "DELETE" }));
     expect(res.status).toBe(200);
     const sc = (res.headers.get("set-cookie") ?? "").toLowerCase();
     expect(sc).toContain(`${SESSION_COOKIE}=;`);
@@ -129,5 +139,32 @@ describe("/api/organizer/session", () => {
     expect(sc).toContain("secure");
     expect(sc).toContain("samesite=strict");
     expect(sc).toMatch(/max-age=0|expires=thu, 01 jan 1970/);
+  });
+});
+
+describe("login CSRF: JSON content type and same Origin are required on every state-changing call", () => {
+  const cases: Array<[string, () => Promise<Response>, (o: { ct?: string | null; origin?: string | null }) => unknown]> = [
+    ["challenge POST", () => Promise.resolve(new Response()), (o) => challengePOST(req("/api/organizer/challenge", o))],
+    ["session POST", () => Promise.resolve(new Response()), (o) => sessionPOST(req("/api/organizer/session", { body: {}, ...o }))],
+    ["session DELETE", () => Promise.resolve(new Response()), (o) => DELETE(req("/api/organizer/session", { method: "DELETE", ...o }))],
+  ];
+  for (const [name, , call] of cases) {
+    it(`${name}: cross-site text/plain form post is 403`, async () => {
+      const res = (await call({ ct: "text/plain", origin: "https://evil.example" })) as Response;
+      expect(res.status).toBe(403);
+      expect(res.headers.get("set-cookie")).toBeNull();
+    });
+    it(`${name}: right Origin but form content type is 403`, async () => {
+      expect(((await call({ ct: "application/x-www-form-urlencoded" })) as Response).status).toBe(403);
+    });
+    it(`${name}: JSON from another origin is 403`, async () => {
+      expect(((await call({ origin: "https://evil.example" })) as Response).status).toBe(403);
+    });
+    it(`${name}: missing Origin is 403`, async () => {
+      expect(((await call({ origin: null })) as Response).status).toBe(403);
+    });
+  }
+  it("a JSON same-origin DELETE still works", async () => {
+    expect((await DELETE(req("/api/organizer/session", { method: "DELETE" }))).status).toBe(200);
   });
 });

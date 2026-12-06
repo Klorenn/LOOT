@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { eventNewIpGate } from "@/lib/event-limits";
 import { eventModeGate } from "@/lib/event-mode";
-import { CHALLENGE_TTL_MS, expectedRp, issueChallenge, readSecret } from "@/lib/organizer-auth";
+import { CHALLENGE_TTL_MS, csrfGate, expectedRp, issueChallenge, readSecret } from "@/lib/organizer-auth";
 import { blobMarkerStore } from "@/lib/persistent-limit";
 import { clientIp } from "@/lib/rate-limit";
 
@@ -9,6 +9,8 @@ import { clientIp } from "@/lib/rate-limit";
 export async function POST(req: NextRequest) {
   const off = await eventModeGate();
   if (off) return off;
+  const bad = csrfGate(req);
+  if (bad) return bad;
   let secret: Buffer;
   try {
     secret = readSecret();

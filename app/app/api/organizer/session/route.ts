@@ -3,6 +3,7 @@ import { eventNewIpGate } from "@/lib/event-limits";
 import { eventModeGate } from "@/lib/event-mode";
 import {
   SESSION_COOKIE,
+  csrfGate,
   expectedRp,
   onchainSignerLookup,
   readSecret,
@@ -27,6 +28,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const off = await eventModeGate();
   if (off) return off;
+  const bad = csrfGate(req);
+  if (bad) return bad;
   let secret: Buffer;
   try {
     secret = readSecret();
@@ -66,9 +69,11 @@ export async function POST(req: NextRequest) {
 }
 
 /** Sign out: expire the session cookie. */
-export async function DELETE() {
+export async function DELETE(req: NextRequest) {
   const off = await eventModeGate();
   if (off) return off;
+  const bad = csrfGate(req);
+  if (bad) return bad;
   const res = NextResponse.json({ ok: true }, { headers: NO_STORE });
   res.cookies.set(SESSION_COOKIE, "", { ...sessionCookieOptions(), maxAge: 0 });
   return res;

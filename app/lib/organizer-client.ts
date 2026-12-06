@@ -20,7 +20,7 @@ export async function organizerSession(): Promise<string | null> {
 
 export async function organizerSignIn(player: Pick<Player, "kind" | "publicKey" | "keyId">): Promise<string> {
   if (player.kind !== "passkey" || !player.keyId) throw new OrganizerSignInError("Organizers sign in with a passkey wallet.");
-  const c = await fetch("/api/organizer/challenge", { method: "POST" });
+  const c = await fetch("/api/organizer/challenge", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
   if (!c.ok) throw new OrganizerSignInError(c.status === 429 ? "Too many attempts. Try again in a minute." : "Sign-in is unavailable right now.");
   const { challenge, rpId } = (await c.json()) as { challenge: string; rpId: string };
   const cred = (await navigator.credentials.get({
@@ -49,5 +49,5 @@ export async function organizerSignIn(player: Pick<Player, "kind" | "publicKey" 
 }
 
 export async function organizerSignOut(): Promise<void> {
-  await fetch("/api/organizer/session", { method: "DELETE" });
+  await fetch("/api/organizer/session", { method: "DELETE", headers: { "content-type": "application/json" } });
 }
