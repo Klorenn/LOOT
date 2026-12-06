@@ -36,9 +36,9 @@ function memMarkers(): MarkerStore & { fail?: boolean } {
 
 describe("xlmToStroops", () => {
   it("parses up to 7 decimals exactly", () => {
-    expect(xlmToStroops("200")).toBe(2_000_000_000n);
-    expect(xlmToStroops("200.0000001")).toBe(2_000_000_001n);
-    expect(xlmToStroops(0.5)).toBe(5_000_000n);
+    expect(xlmToStroops("200")).toBe(BigInt(2_000_000_000));
+    expect(xlmToStroops("200.0000001")).toBe(BigInt(2_000_000_001));
+    expect(xlmToStroops(0.5)).toBe(BigInt(5_000_000));
   });
   it("rejects bad or over-precise amounts", () => {
     for (const bad of ["", "abc", "-1", "1.00000001", "1e3", Number.NaN, Infinity, "0x10"]) {
@@ -94,7 +94,7 @@ describe("pool outflow (1,000 XLM per UTC day)", () => {
   it("allows up to exactly the cap and rejects 1 stroop more", async () => {
     const store = memoryLimitStore();
     expect(await reservePoolOutflow({ store, stroops: xlmToStroops("1000")!, now: T0 })).toEqual({ ok: true });
-    expect(await reservePoolOutflow({ store, stroops: 1n, now: T0 })).toEqual({ ok: false, code: "pool_daily_cap" });
+    expect(await reservePoolOutflow({ store, stroops: BigInt(1), now: T0 })).toEqual({ ok: false, code: "pool_daily_cap" });
   });
   it("a rejected reservation does not consume budget", async () => {
     const store = memoryLimitStore();
@@ -109,7 +109,7 @@ describe("pool outflow (1,000 XLM per UTC day)", () => {
     expect(utcDay(late)).toBe("2026-12-06");
     expect(utcDay(next)).toBe("2026-12-07");
     expect((await reservePoolOutflow({ store, stroops: EVENT_LIMITS.poolOutflowPerDayStroops, now: late })).ok).toBe(true);
-    expect((await reservePoolOutflow({ store, stroops: 1n, now: late })).ok).toBe(false);
+    expect((await reservePoolOutflow({ store, stroops: BigInt(1), now: late })).ok).toBe(false);
     expect((await reservePoolOutflow({ store, stroops: EVENT_LIMITS.poolOutflowPerDayStroops, now: next })).ok).toBe(true);
   });
   it("checkCreateEvent refuses an event that would exceed today's pool budget", async () => {
@@ -121,8 +121,8 @@ describe("pool outflow (1,000 XLM per UTC day)", () => {
   });
   it("rejects non-positive reservations", async () => {
     const store = memoryLimitStore();
-    expect((await reservePoolOutflow({ store, stroops: 0n, now: T0 })).ok).toBe(false);
-    expect((await reservePoolOutflow({ store, stroops: -5n, now: T0 })).ok).toBe(false);
+    expect((await reservePoolOutflow({ store, stroops: BigInt(0), now: T0 })).ok).toBe(false);
+    expect((await reservePoolOutflow({ store, stroops: -BigInt(5), now: T0 })).ok).toBe(false);
   });
 });
 

@@ -63,7 +63,7 @@ describe("mainnet gate: every organizer route is a 404", () => {
   it("challenge", async () => expect((await challengePOST(req("/api/organizer/challenge"))).status).toBe(404));
   it("session POST", async () => expect((await sessionPOST(req("/api/organizer/session", { body: {} }))).status).toBe(404));
   it("session GET", async () => expect((await GET(req("/api/organizer/session", { method: "GET" }))).status).toBe(404));
-  it("session DELETE", async () => expect((await DELETE(req("/api/organizer/session", { method: "DELETE" }))).status).toBe(404));
+  it("session DELETE", async () => expect((await DELETE()).status).toBe(404));
 });
 
 describe("POST /api/organizer/challenge", () => {
@@ -121,7 +121,7 @@ describe("/api/organizer/session", () => {
     expect((await GET(req("/api/organizer/session", { method: "GET" }))).status).toBe(401);
   });
   it("DELETE clears the cookie with the same strict attributes", async () => {
-    const res = await DELETE(req("/api/organizer/session", { method: "DELETE" }));
+    const res = await DELETE();
     expect(res.status).toBe(200);
     const sc = (res.headers.get("set-cookie") ?? "").toLowerCase();
     expect(sc).toContain(`${SESSION_COOKIE}=;`);

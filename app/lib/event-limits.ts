@@ -6,13 +6,13 @@ import { ipKey, recordHit, type MarkerStore } from "./persistent-limit";
  * binding limits are on money and rate, not on identities. All amounts are integer stroops (1 XLM = 10^7)
  * so the 200 / 200.0000001 XLM boundary is exact.
  */
-const STROOPS = 10_000_000n;
+const STROOPS = BigInt(10_000_000);
 
 export const EVENT_LIMITS = {
   maxChestsPerEvent: 20,
-  maxTotalStroopsPerEvent: 200n * STROOPS,
+  maxTotalStroopsPerEvent: BigInt(200) * STROOPS,
   maxOpenEventsPerPasskey: 2,
-  poolOutflowPerDayStroops: 1_000n * STROOPS,
+  poolOutflowPerDayStroops: BigInt(1_000) * STROOPS,
   /** Organizer sign-in and event-creation entry points, per client IP. */
   newPerIpPerMin: 20,
 } as const;
@@ -33,7 +33,7 @@ export type EventPlan = { chests: number; totalXlm: string | number };
 /** Per-event caps: <= 20 chests and <= 200 XLM in total. */
 export function validateEventPlan(plan: EventPlan): { ok: true; totalStroops: bigint } | LimitFail {
   const stroops = xlmToStroops(plan?.totalXlm as string | number);
-  if (!Number.isInteger(plan?.chests) || plan.chests < 1 || stroops === null || stroops <= 0n) return { ok: false, code: "invalid_plan" };
+  if (!Number.isInteger(plan?.chests) || plan.chests < 1 || stroops === null || stroops <= BigInt(0)) return { ok: false, code: "invalid_plan" };
   if (plan.chests > EVENT_LIMITS.maxChestsPerEvent) return { ok: false, code: "too_many_chests" };
   if (stroops > EVENT_LIMITS.maxTotalStroopsPerEvent) return { ok: false, code: "over_total_xlm" };
   return { ok: true, totalStroops: stroops };
@@ -60,10 +60,10 @@ export function memoryLimitStore(): LimitStore & {
       return open.get(o)?.size ?? 0;
     },
     async outflowOn(d) {
-      return out.get(d) ?? 0n;
+      return out.get(d) ?? BigInt(0);
     },
     async tryAddOutflow(d, s, cap) {
-      const next = (out.get(d) ?? 0n) + s;
+      const next = (out.get(d) ?? BigInt(0)) + s;
       if (next > cap) return false;
       out.set(d, next);
       return true;
@@ -100,7 +100,7 @@ export async function checkCreateEvent(i: {
 
 /** Spend `stroops` of today's pool budget (<= 1,000 XLM per UTC day), or refuse without spending. */
 export async function reservePoolOutflow(i: { store: LimitStore; stroops: bigint; now: number }): Promise<{ ok: true } | LimitFail> {
-  if (i.stroops <= 0n) return { ok: false, code: "invalid_plan" };
+  if (i.stroops <= BigInt(0)) return { ok: false, code: "invalid_plan" };
   const ok = await i.store.tryAddOutflow(utcDay(i.now), i.stroops, EVENT_LIMITS.poolOutflowPerDayStroops);
   return ok ? { ok: true } : { ok: false, code: "pool_daily_cap" };
 }
