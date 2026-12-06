@@ -11,7 +11,7 @@ const envNum = (v: string | undefined) => (Number(v) > 0 ? Number(v) : 0);
  *  - testnet: 10 XLM for ordinary txs (RELAY_MAX_FEE_STROOPS; real ones cost well under 1 XLM) and 3 XLM for the
  *    wallet deploy (RELAY_MAX_DEPLOY_FEE_STROOPS; raised from 1 XLM on 2026-12-06, see below). Measured with scripts/measure-wallet-deploy.mjs (simulation of
  *    the real shared-deployer deploy with a Genesis proof, 2026-10-28): resource fee 3,434,759 stroops (0.343 XLM).
- *    1 XLM is that plus ~2.9x margin for rent price drift and inclusion. If the wallet wasm ever needs a restore
+ *    The old 1 XLM cap was that plus ~2.9x margin; prices drifted past it (see the wallet_deploy branch). If the wallet wasm ever needs a restore
  *    (the old 4.29e9-stroop observation), deploys are refused with fee_cap instead of draining the relayer:
  *    extend the wasm TTL, or raise the env cap on purpose.
  *    Testnet XLM is free but a faucet-funded relayer is still a shared resource: no request gets a blank check.
