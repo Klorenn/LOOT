@@ -16,9 +16,9 @@ mainnet mode (the RPC passphrase is checked and `Public Global` is refused). Mai
 - Fails unless the deployed verifier's `vk_fingerprint()` equals the ceremony value. It also checks the registry's
   `verifier()`, `token()` and `version()`.
 - Re-uploads the passkey-kit wallet wasm whose hash the relayer checks (`WALLET_WASM_HASH`,
-  `app/lib/network.ts`) and prints the hash. The wasm is fetched read-only from public testnet by hash (it is
-  already uploaded there), its sha256 is verified, then it is uploaded to the target network. Offline: set
-  `WALLET_WASM=/path/to/wallet.wasm`.
+  `app/lib/network.ts`) and prints the hash. The wasm (42 KB) is committed under `scripts/testnet/wasm/`, its
+  sha256 is verified against the hash, then it is uploaded to the target network. If the file is missing it is
+  fetched read-only from public testnet by hash; `WALLET_WASM=/path` overrides.
 - Creates and funds the relayer, 10 channel accounts (`--channels N`) and the event pool account.
 - Seeds one demo chest on registry v2 with a known public answer (10 claims of 1 XLM). Event mode does not exist
   yet: `lib/seed-demo.mjs` has a `TODO(event-mode)` hook where the demo event seeding goes.

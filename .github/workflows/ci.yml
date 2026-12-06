@@ -209,7 +209,7 @@ jobs:
 
   # Bootstrap kit (docs/EVENT-MODE-SPEC.md, "Bootstrap kit"): a fresh local stellar/quickstart network (Protocol 25+,
   # own friendbot), then scripts/testnet/bootstrap (ceremony verifier + registry v2 + wallet wasm + funded accounts +
-  # demo chest) and an SDK claim end to end. Local network only: no secrets, no testnet, no mainnet.
+  # demo chest) and an SDK claim end to end. Local network only: no secrets, no testnet, no mainnet. Hermetic: the wallet wasm is committed under scripts/testnet/wasm/.
   # Wall clock from starting quickstart to the finished claim must stay under 15 minutes.
   # ubuntu-24.04: ubuntu-latest is 26.04, which breaks other tooling in this repo.
   bootstrap-local:
