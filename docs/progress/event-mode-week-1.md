@@ -10,3 +10,9 @@ The SDK confirmed one claim in 4.9 seconds. The chest's on-chain claim counter m
 The organizer entry point at `/event/new` is gated to testnet. PR #44 verifies a single-use WebAuthn challenge against the on-chain wallet signer, issues an HTTP-only session and rate-limits sign-in by IP. The event budget policy checks chest count, funding per event, open events per organizer and daily pool outflow. Chrome with a virtual authenticator deployed a wallet on public testnet, signed in, retained the session across reload and returned to an unauthenticated session after sign-out. The Week 2 creation endpoint still needs to apply these checks to persistent reservations before funding events.
 
 The [Android measurement procedure](../EVENT-MODE-SPEC.md#phone-latency-target-c) uses the existing testnet claim flow. Physical phone runs are pending.
+
+The browser end-to-end test passed against public testnet with an active Blob store. After disabling the proof button until the chest metadata is available, Chrome confirmed two claims with the same passkey wallet across reload and a third with a demo G-account.
+
+- Passkey claim A: `3c91d40b0f3d588314d8d01bc50e95e824eeb8912f3e04e4b965e59a89630e66`
+- Passkey claim B after reload: `b85bc3e77415b59f2e82b3c1aab966d6fd161523670fd5a4402eaa6c1aa7c6f2`
+- Demo account claim C: `7a9a4753929cef31d96d99777673500360c1a52fd9d587ef04007a75f611b3ed`
