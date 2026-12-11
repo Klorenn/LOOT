@@ -237,6 +237,14 @@ export function ChestSolve({
       setFail({ kind: "example" });
       return;
     }
+    const benchmark = !IS_MAINNET && new URLSearchParams(window.location.search).has("benchmark");
+    const startedAt = performance.now();
+    const timings: { name: string; duration: number }[] = [];
+    const measure = (phase: string, start: number, end = performance.now()) => {
+      if (!benchmark) return;
+      const { name, duration } = performance.measure(`loot-claim:${phase}`, { start, end });
+      timings.push({ name, duration });
+    };
     const secretAnswer = answer;
     setRunning(true);
     setSteps(["idle", "idle", "idle", "idle"]);
@@ -255,7 +263,10 @@ export function ChestSolve({
       }
       if (meta.fingerprint) {
         const s = BigInt(salt ?? "0");
-        const fp = fieldToHex(await poseidon2(await deriveAnswerField(normalizeAnswer(secretAnswer), s, kdf), s));
+        const derivationStartedAt = performance.now();
+        const field = await deriveAnswerField(normalizeAnswer(secretAnswer), s, kdf);
+        measure("answer-derivation", derivationStartedAt);
+        const fp = fieldToHex(await poseidon2(field, s));
         if (fp !== meta.fingerprint) {
           setFail({ kind: "wrong", quiz: !!meta.quiz });
           return;
@@ -301,6 +312,12 @@ export function ChestSolve({
         });
         return;
       }
+      if (benchmark) {
+        const end = performance.now();
+        const proofStart = end - result.timings.proveMs;
+        measure("witness", proofStart - result.timings.calcMs, proofStart);
+        measure("proof", proofStart, end);
+      }
       mark(2, "done");
 
       mark(3, "run");
@@ -319,6 +336,7 @@ export function ChestSolve({
           throw new Error(`network: ${e instanceof Error ? e.message : String(e)}`);
         });
       let res: Response;
+      let submitStartedAt: number;
       if (version === 2) {
         // Registry v2: the claim must be signed by the recipient's wallet (the relayer still pays the fee).
         const prep = await post({ ...claimBody, phase: "prepare" });
@@ -338,8 +356,10 @@ export function ChestSolve({
           setFail({ kind: "signature", detail: e instanceof Error ? e.message : String(e) });
           return;
         }
+        submitStartedAt = performance.now();
         res = await post({ ...claimBody, signedAuthEntry });
       } else {
+        submitStartedAt = performance.now();
         res = await post(claimBody);
       }
       const data = await res.json().catch(() => ({}));
@@ -351,6 +371,9 @@ export function ChestSolve({
         setFail(classify(String(data.error || `HTTP ${res.status}`)));
         return;
       }
+      measure("submit-and-confirm", submitStartedAt);
+      measure("solve-to-confirm", startedAt);
+      measure("navigation-to-confirm", 0);
       mark(3, "done");
       sessionStorage.setItem(
         `chestzk.${IS_MAINNET ? "mainnet." : ""}claim.${chestId}`,
@@ -359,6 +382,7 @@ export function ChestSolve({
           explorer: data.explorer,
           nullifierHex: result.nullifierHex,
           ledger: data.ledger,
+          ...(benchmark ? { benchmark: timings } : {}),
         }),
       );
       // la wallet (si está abierta) refresca saldo e historial

@@ -212,7 +212,8 @@ export async function signIn(i: {
 
 /** Where assertions must come from: the canonical site; on a local dev server, that server's own origin. */
 export function expectedRp(reqUrl: URL, env: Record<string, string | undefined> = process.env): { origins: string[]; rpId: string } {
-  const local = env.NODE_ENV !== "production" && (reqUrl.hostname === "localhost" || reqUrl.hostname === "127.0.0.1");
+  const loopback = reqUrl.hostname === "localhost" || reqUrl.hostname === "127.0.0.1";
+  const local = loopback && (env.NODE_ENV !== "production" || env.ORGANIZER_ALLOW_LOOPBACK === "1");
   if (local) return { origins: [reqUrl.origin], rpId: reqUrl.hostname };
   const site = new URL(SITE_URL);
   return { origins: [site.origin], rpId: site.hostname };

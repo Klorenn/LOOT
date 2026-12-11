@@ -13,6 +13,7 @@ import {
   SESSION_COOKIE,
   SESSION_TTL_MS,
   consumeChallenge,
+  expectedRp,
   issueChallenge,
   lookupSecp256r1Signer,
   readSecret,
@@ -388,5 +389,17 @@ describe("requireOrganizer", () => {
     conf.IS_MAINNET = true;
     const r = await requireOrganizer(reqWith(`${SESSION_COOKIE}=${tok()}`));
     expect("status" in r && r.status).toBe(404);
+  });
+});
+
+describe("organizer relying party", () => {
+  it("allows the production CI server on loopback only when opted in", () => {
+    const local = new URL("http://localhost:3123");
+    expect(expectedRp(local, { NODE_ENV: "production", ORGANIZER_ALLOW_LOOPBACK: "1" }))
+      .toEqual({ origins: [local.origin], rpId: "localhost" });
+    expect(expectedRp(local, { NODE_ENV: "production" }).origins).not.toContain(local.origin);
+    const preview = new URL("https://preview.example");
+    expect(expectedRp(preview, { NODE_ENV: "production", ORGANIZER_ALLOW_LOOPBACK: "1" }).origins)
+      .not.toContain(preview.origin);
   });
 });

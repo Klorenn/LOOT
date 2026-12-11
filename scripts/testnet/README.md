@@ -48,7 +48,7 @@ mainnet mode (the RPC passphrase is checked and `Public Global` is refused). Mai
 The app reads its network config from environment variables (`app/lib/network.ts`). Nothing in the app config is
 edited by the bootstrap. To point an app at the bootstrapped registry, load `out/<network>.env`
 (`NEXT_PUBLIC_RPC_URL`, `NEXT_PUBLIC_HORIZON_URL`, `NEXT_PUBLIC_REGISTRY_V2_ID`, `NEXT_PUBLIC_VERIFIER_V2_ID`,
-`NEXT_PUBLIC_REGISTRY_VERSION=2`) into the app's environment, for example `set -a; . scripts/testnet/out/testnet.env; set +a`
+`NEXT_PUBLIC_REGISTRY_VERSION=2`, `NEXT_PUBLIC_TESTNET_V2_MULTIPARTY=1`) into the app's environment, for example `set -a; . scripts/testnet/out/testnet.env; set +a`
 before `pnpm dev` in `app/`.
 
 - Fully usable for `--network testnet`.
@@ -67,7 +67,7 @@ checks the chest's claim counter grew by one.
 
 The `bootstrap-local` job in `.github/workflows/ci.yml` runs on `ubuntu-24.04`: starts
 `stellar/quickstart:testing --local`, installs stellar-cli, runs the bootstrap and the e2e claim, records the wall
-clock from starting quickstart and fails above 15 minutes, and uploads `out/local.json` (without secrets).
+clock from starting quickstart and fails above 15 minutes, and uploads `out/local.json` and the SDK claim log.
 The 10-attendee load test is a later addition.
 
 ## Known limits

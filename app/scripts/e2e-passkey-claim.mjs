@@ -163,6 +163,21 @@ try {
   const player = await pk.page.evaluate(() => JSON.parse(localStorage.getItem("chestzk.player") ?? "{}").publicKey);
   log(`passkey wallet ${player} created: ${delta(pk.ceremonies, 0)}`);
   if (!player?.startsWith("C") || !Address.fromString(player)) throw new Error("no passkey C wallet in session");
+  if (process.env.E2E_ORGANIZER === "1") {
+    await pk.page.goto(`${BASE}/event/new?net=testnet`);
+    await pk.page.getByRole("button", { name: "Sign in with your passkey" }).click();
+    const signedIn = pk.page.getByText(`Signed in as ${player.slice(0, 6)}…${player.slice(-6)}`);
+    await signedIn.waitFor({ timeout: 60_000 });
+    await pk.page.reload();
+    await signedIn.waitFor({ timeout: 30_000 });
+    await pk.page.getByRole("button", { name: "Sign out" }).click();
+    await pk.page.getByRole("button", { name: "Sign in with your passkey" }).waitFor({ timeout: 30_000 });
+    await pk.page.reload();
+    await pk.page.getByRole("button", { name: "Sign in with your passkey" }).waitFor({ timeout: 30_000 });
+    log("organizer passkey sign-in, session persistence and sign-out OK");
+    await pk.page.goto(`${BASE}/chest/${A.code}?net=testnet`);
+    await pk.page.getByText(CONNECTED).waitFor({ timeout: 60_000 });
+  }
   let mark = pk.ceremonies.length;
   const hashA = await solveAndClaim(pk.page, A.code, A.answer);
   log(`claim A (same session as wallet creation) tx ${hashA}: ${delta(pk.ceremonies, mark)}`);
