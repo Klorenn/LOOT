@@ -198,7 +198,7 @@ export function ChestSolve({
   const salt = meta?.salt ?? fragSalt ?? undefined;
   const needsInvite = !!meta?.saltRequired && !fragSalt;
   const connected = !!player;
-  const canProve = connected && answer.trim().length > 0 && !running && !needsInvite;
+  const canProve = connected && !!meta && !!salt && answer.trim().length > 0 && !running && !needsInvite;
 
   const status = useMemo(() => {
     if (!meta) return "open" as const;
