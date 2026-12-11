@@ -21,6 +21,11 @@ export interface MarkerStore {
   /** Number of markers under `prefix`, counting at most `upTo`. */
   count(prefix: string, upTo: number): Promise<number>;
   remove(handle: string): Promise<void>;
+  /**
+   * Optional atomic first-writer-wins: writes the marker at exactly `key` and returns false if it already
+   * exists. Used for single-use tokens; stores without it fall back to `recordHit`.
+   */
+  addOnce?(key: string): Promise<boolean>;
 }
 
 const MAX_COUNT = 999; // one Blob list page
@@ -55,6 +60,21 @@ export const blobMarkerStore: MarkerStore = {
       ...auth(),
     });
     return r.url;
+  },
+  async addOnce(key) {
+    try {
+      await put(key, JSON.stringify({ at: new Date().toISOString() }), {
+        access: "private",
+        addRandomSuffix: false,
+        allowOverwrite: false,
+        contentType: "application/json",
+        ...auth(),
+      });
+      return true;
+    } catch (e) {
+      if (/already exists/i.test((e as Error)?.message ?? "")) return false;
+      throw e;
+    }
   },
   async count(prefix, upTo) {
     const page = await list({ prefix, limit: upTo, ...auth() });

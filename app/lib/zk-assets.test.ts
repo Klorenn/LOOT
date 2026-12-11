@@ -16,6 +16,10 @@ describe("zkAssets picks the zkey by network AND registry version", () => {
     expect(zkAssets(false, 1).zkey).toBe("/zk/chest_final.zkey");
     expect(zkAssets(false, 2).zkey).toBe("/zk/mainnet/chest_final.zkey");
   });
+  it("uses the multiparty key for a bootstrapped testnet v2 registry", () => {
+    expect(zkAssets(false, 2, true).zkey).toBe("/zk/mainnet-v2/chest_final.zkey");
+    expect(zkAssets(false, 1, true).zkey).toBe("/zk/chest_final.zkey");
+  });
   it("the circuit wasm is the same everywhere", () => {
     for (const [m, v] of [[true, 1], [true, 2], [false, 1], [false, 2]] as const) expect(zkAssets(m, v).wasm).toBe("/zk/chest.wasm");
   });
