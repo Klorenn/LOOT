@@ -19,6 +19,10 @@ mainnet mode (the RPC passphrase is checked and `Public Global` is refused). Mai
   `app/lib/network.ts`) and prints the hash. The wasm (42 KB) is committed under `scripts/testnet/wasm/`, its
   sha256 is verified against the hash, then it is uploaded to the target network. If the file is missing it is
   fetched read-only from public testnet by hash; `WALLET_WASM=/path` overrides.
+- Extends the TTL of the verifier, the registry and the verifier, registry and wallet wasm by 3,000,000 ledgers
+  (about 174 days; `TTL_EXTEND_LEDGERS=N` overrides). Without this an idle network archives the verifier and claims
+  fail with `claim fee above the relayer cap`. It only covers a fresh deploy: an already deployed stack needs
+  `stellar contract restore` and `stellar contract extend` by hand.
 - Creates and funds the relayer, 10 channel accounts (`--channels N`) and the event pool account.
 - Seeds one demo chest on registry v2 with a known public answer (10 claims of 1 XLM). Event mode does not exist
   yet: `lib/seed-demo.mjs` has a `TODO(event-mode)` hook where the demo event seeding goes.

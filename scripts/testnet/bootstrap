@@ -17,9 +17,10 @@
 #   3. funds a fresh deployer through friendbot, deploys the verifier and registry v2 (constructor: verifier + native SAC)
 #   4. fails unless the deployed verifier's vk_fingerprint() equals the ceremony value
 #   5. re-uploads the canonical passkey-kit wallet wasm (hash = WALLET_WASM_HASH of app/lib/network.ts)
-#   6. creates and funds the relayer, N channel accounts and the event pool account
-#   7. seeds one demo chest (known public answer) on registry v2
-#   8. writes out/<network>.json (contract ids, public keys: safe to share) and out/<network>.env (app env vars)
+#   6. extends the TTL of the verifier, the registry and the three wasm blobs (TTL_EXTEND_LEDGERS, default 3,000,000)
+#   7. creates and funds the relayer, N channel accounts and the event pool account
+#   8. seeds one demo chest (known public answer) on registry v2
+#   9. writes out/<network>.json (contract ids, public keys: safe to share) and out/<network>.env (app env vars)
 #
 # Secrets (deployer, relayer, channels, event pool) go ONLY to out/<network>.secrets.json (mode 0600, gitignored by
 # scripts/testnet/out/). They are never printed. Stellar CLI gets them through the STELLAR_ACCOUNT env var.
@@ -40,7 +41,7 @@ while [ $# -gt 0 ]; do
     --channels) CHANNELS="${2:-}"; shift 2 ;;
     --wasm-dir) WASM_DIR="${2:-}"; shift 2 ;;
     --no-wait) WAIT=0; shift ;;
-    -h|--help) sed -n 2,26p "$0"; exit 0 ;;
+    -h|--help) sed -n 2,27p "$0"; exit 0 ;;
     *) echo "unknown arg: $1" >&2; exit 2 ;;
   esac
 done
@@ -56,6 +57,10 @@ run_cli() { # stellar CLI call: prints the last stdout line; on failure shows th
 }
 sha256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | awk '{print $1}'; else shasum -a 256 "$1" | awk '{print $1}'; fi; }
 [[ "$CHANNELS" =~ ^[0-9]+$ ]] || die "--channels must be a number"
+# ledgers added to the TTL of the deployed contracts and wasm (about 5 s each: 3,000,000 is ~174 days, under the
+# network's 3,110,400 maximum). Override: TTL_EXTEND_LEDGERS=N
+TTL_EXTEND_LEDGERS="${TTL_EXTEND_LEDGERS:-3000000}"
+[[ "$TTL_EXTEND_LEDGERS" =~ ^[0-9]+$ ]] || die "TTL_EXTEND_LEDGERS must be a number"
 
 # pinned: the ceremony vk (circuits/ceremony/multiparty-2026-12/verification_key.json) as hashed by soroban-verifier-gen
 EXPECTED_VK_FP="79408e0a231b5e2c6c2e82e68ea6007ee33f79a818ab92cca6bda4141e98aa9e"
@@ -244,6 +249,18 @@ step "upload passkey-kit wallet wasm"
 GOT="$(run_cli contract upload --wasm "$WALLET_WASM" "${NET[@]}")"
 [ "$GOT" = "$WALLET_WASM_HASH" ] || die "uploaded wallet wasm hash $GOT != $WALLET_WASM_HASH"
 echo "  wallet wasm hash on $NETWORK: $GOT"
+
+# ---------------------------------------------------------------- TTLs
+# Nothing touches the verifier (or the wallet wasm) between claims, so on an idle network they get archived and
+# every claim then needs a restore whose fee is above the relayer's claim cap (seen on testnet 2026-12-19,
+# docs/evidence/week1-ios-simulator.md). Extend every contract entry the claim path reads, right after deploy.
+step "extend contract TTLs (+$TTL_EXTEND_LEDGERS ledgers)"
+extend() { run_cli contract extend "$@" --ledgers-to-extend "$TTL_EXTEND_LEDGERS" --durability persistent "${NET[@]}" >/dev/null; }
+extend --id "$VERIFIER";            echo "  verifier instance"
+extend --wasm-hash "$VER_HASH";     echo "  verifier wasm"
+extend --id "$REGISTRY";            echo "  registry instance"
+extend --wasm-hash "$REG_HASH";     echo "  registry wasm"
+extend --wasm-hash "$WALLET_WASM_HASH"; echo "  wallet wasm"
 
 # ---------------------------------------------------------------- write public record, then seed
 step "write $OUT_JSON"
