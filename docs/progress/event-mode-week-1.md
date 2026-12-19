@@ -16,3 +16,7 @@ The browser end-to-end test passed against public testnet with an active Blob st
 - Passkey claim A: `3c91d40b0f3d588314d8d01bc50e95e824eeb8912f3e04e4b965e59a89630e66`
 - Passkey claim B after reload: `b85bc3e77415b59f2e82b3c1aab966d6fd161523670fd5a4402eaa6c1aa7c6f2`
 - Demo account claim C: `7a9a4753929cef31d96d99777673500360c1a52fd9d587ef04007a75f611b3ed`
+
+The existing claim flow ran in the Xcode iOS Simulator (iPhone 17, iOS 27.2, Safari) against public testnet: a new passkey, the proof in the browser and a confirmed claim. The [recording and transactions](../evidence/week1-ios-simulator.md) are in the evidence folder. The first attempts failed because the testnet verifier had been archived, which pushed the claim fee over the relayer cap; it was restored by hand and the bootstrap kit now extends contract TTLs after deploy.
+
+- iOS Simulator passkey claim: `595b178a8150b08b2b1e3816eff379b3c0924d6e4c413e28cadbb7c7d483cc54`
