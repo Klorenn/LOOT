@@ -189,7 +189,9 @@ jobs:
           # Every request reaches the app from localhost, so all CI runs share one "IP" in the CI store and the
           # default 3 wallet deploys per IP per day runs out after a few runs (429). CI store + testnet only.
           RELAY_DEPLOY_PER_IP_PER_DAY: "50"
+          ORGANIZER_ALLOW_LOOPBACK: "1"
         run: |
+          export ORGANIZER_SESSION_SECRET="$(openssl rand -hex 32)"
           nohup pnpm start -p 3123 > "$GITHUB_WORKSPACE/app.log" 2>&1 &
           for _ in $(seq 1 60); do
             curl -fs -o /dev/null http://localhost:3123 && exit 0
@@ -201,6 +203,7 @@ jobs:
         if: steps.gate.outputs.enabled == 'true'
         env:
           CREATOR_SECRET: ${{ secrets.E2E_CREATOR_SECRET }}
+          E2E_ORGANIZER: "1"
           REGISTRY_V2_ID: CDCUQY2EI3D64YNMHULCIEQE2P4KOCZ2ZTQALZB3GZYPBY5JNQ7WDPMI
         run: node scripts/e2e-passkey-claim.mjs http://localhost:3123
       - name: Show app log on failure
@@ -248,7 +251,9 @@ jobs:
       - name: Bootstrap (waits for the quickstart RPC and friendbot itself)
         run: scripts/testnet/bootstrap --network local
       - name: SDK claim end to end
-        run: node e2e-claim.mjs --network local
+        run: |
+          set -o pipefail
+          node e2e-claim.mjs --network local | tee out/local-claim.log
         working-directory: scripts/testnet
       - name: Wall clock must be under 15 minutes
         run: |
@@ -267,5 +272,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: bootstrap-local
-          path: scripts/testnet/out/local.json
+          path: |
+            scripts/testnet/out/local.json
+            scripts/testnet/out/local-claim.log
           if-no-files-found: warn

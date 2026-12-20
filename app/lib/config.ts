@@ -98,10 +98,15 @@ export const LEGACY_ATTACK_CHEST = {
  * de la ceremonia multiparte (circuits/ceremony/multiparty-2026-12, public/zk/mainnet-v2/); mainnet v1 conserva la vieja. Se elige por versión de
  * registry Y red, no solo por red.
  */
-export function zkAssets(mainnet: boolean, registryVersion: 1 | 2 = 1) {
+export function zkAssets(
+  mainnet: boolean,
+  registryVersion: 1 | 2 = 1,
+  testnetMultiparty = process.env.NEXT_PUBLIC_TESTNET_V2_MULTIPARTY === "1",
+) {
+  const multiparty = registryVersion === 2 && (mainnet || testnetMultiparty);
   return {
     wasm: "/zk/chest.wasm",
-    zkey: mainnet && registryVersion === 2 ? "/zk/mainnet-v2/chest_final.zkey" : usesCeremonyZkey(mainnet, registryVersion) ? "/zk/mainnet/chest_final.zkey" : "/zk/chest_final.zkey",
+    zkey: multiparty ? "/zk/mainnet-v2/chest_final.zkey" : usesCeremonyZkey(mainnet, registryVersion) ? "/zk/mainnet/chest_final.zkey" : "/zk/chest_final.zkey",
   } as const;
 }
 

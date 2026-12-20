@@ -38,6 +38,14 @@ A headless browser keeps `/event/:code` open during the load test and records wh
 ## Phone latency (target c)
 - Android (mid-range, model and OS recorded): 20 runs from opening a chest's QR link to a confirmed claim, each in a fresh Chrome profile with a new passkey, split into argon2id, proof, submission and confirmation. Pass: median < 60 s, p90 < 90 s, proof < 25 s at the median.
 - iOS: the attendee flow (passkey creation, proof, claim) is run in the Xcode iOS Simulator on a Mac, recorded, plus Playwright WebKit runs in CI. This closes the iOS item left open in the first sprint.
+- Baseline on the existing testnet claim flow: open a testnet chest URL with `?benchmark=1` (or append
+  `&benchmark=1` before any fragment), claim with a new passkey and read the browser's User Timing entries through
+  Chrome remote debugging. Run `performance.getEntriesByType("measure").filter(({name}) => name.startsWith("loot-claim:")).map(({name,duration}) => ({name,duration}))`
+  on the original chest page. The successful claim also saves these durations alongside its transaction hash
+  in `sessionStorage` under `chestzk.claim.<chestRef>`, so they can be read from the success page.
+  Record the phone model, Android and Chrome versions, chest URL, transaction hash and durations. Navigation-to-confirm
+  starts when Chrome opens the link, so use a recording for the time from scanning the QR to Chrome navigation.
+  The submit-and-confirm measure includes the final HTTP request while the relayer waits for ledger confirmation.
 - Fallback: if argon2id + proof + confirmation exceed 40 s on Android, testnet event chests use lighter argon2id settings, still salted per chest and behind the weak-answer check.
 
 ## Bootstrap kit (target d)
