@@ -73,8 +73,23 @@ jobs:
           targets: wasm32-unknown-unknown
       # No binary cache: with cached binaries Scout failed to build its detector library (the nightly
       # toolchain and components it needs are set up while installing, not stored in ~/.cargo/bin).
+      # Scout's build script runs `cargo install --force dylint-link` (unlocked) with the cargo of its own pinned
+      # nightly (nightly-2025-09-18, rustc 1.92). Since cargo-platform 0.3.5 (2026-12-24, needs rustc 1.97) that
+      # unlocked resolve no longer compiles and the Scout install aborts. Cargo has no setting that locks or pins an
+      # install from the outside, so that one command gets `--locked` through a wrapper around the nightly's cargo.
+      # The wrapper stays for the whole job: at run time Scout builds its driver from source and that build runs the
+      # same build script (and the same forced install) again. Every other cargo command passes through untouched.
       - name: Install Scout
+        env:
+          SCOUT_TOOLCHAIN: nightly-2025-09-18
         run: |
+          rustup toolchain install "$SCOUT_TOOLCHAIN"
+          nightly_cargo="$(rustup which cargo --toolchain "$SCOUT_TOOLCHAIN")"
+          mv "$nightly_cargo" "$nightly_cargo.real"
+          printf '%s\n' '#!/usr/bin/env bash' \
+            'if [ "$1" = install ] && [ "${*: -1}" = dylint-link ]; then exec "$0.real" "$@" --locked; fi' \
+            'exec "$0.real" "$@"' > "$nightly_cargo"
+          chmod +x "$nightly_cargo"
           cargo install cargo-scout-audit --version "$SCOUT_VERSION" --locked
           cargo install cargo-dylint --locked
           cargo install dylint-link --locked
@@ -88,12 +103,24 @@ jobs:
           sed -i 's/"master"/"main"/' "$dir/src/clippy_utils/repository.rs"
           grep -n '"main"' "$dir/src/clippy_utils/repository.rs"
           printf '[patch.crates-io]\ndylint_internal = { path = "%s" }\n' "$dir" >> "$HOME/.cargo/config.toml"
+      # dylint builds its driver in a temporary workspace without a lockfile, on the same rustc 1.92: tell the
+      # resolver to prefer dependency versions that support it (cargo-platform 0.3.3 instead of 0.3.5).
       - name: Run Scout
         working-directory: contracts/chest
+        env:
+          CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS: fallback
         run: |
           mkdir -p "$RUNNER_TEMP/scout-out"
           cargo scout-audit --output-format md-gh \
             --output-path "$RUNNER_TEMP/scout-out/report.md" --cicd "$RUNNER_TEMP/scout-out"
+      # Scout hides the compiler output when its own driver fails to build: run that build again to show the reason.
+      - name: Show why Scout's driver did not build
+        if: failure()
+        run: |
+          d="$(ls -d "$HOME"/.cargo/git/checkouts/scout-audit-*/*/apps/cargo-scout-audit/crates/scout-driver 2>/dev/null | head -n 1)"
+          [ -n "$d" ] || { echo "no scout-driver checkout"; exit 0; }
+          ls "$d"
+          (cd "$d" && rustup run nightly-2025-09-18 cargo build --release 2>&1 | tail -n 60) || true
       - name: Fail when Scout did not analyze or reported findings
         run: |
           if [ ! -s "$RUNNER_TEMP/scout-out/report.md" ]; then
@@ -263,6 +290,20 @@ jobs:
             echo "::error::bootstrap-local took ${elapsed}s, budget is ${BUDGET_SECONDS}s"
             exit 1
           fi
+      # Event mode against the same local network: the code behind POST /api/event creates a 10-chest event from the
+      # pool account, then three attendees claim at the same time, each through its own relayer channel account.
+      # After the wall-clock check on purpose: the 15-minute budget measures the bootstrap kit alone.
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - name: Install app dependencies
+        run: pnpm install --frozen-lockfile
+        working-directory: app
+      - name: Event mode end to end (10 chests, concurrent claims through channel accounts)
+        run: |
+          set -o pipefail
+          EVENT_E2E_OUT=../scripts/testnet/out pnpm vitest run lib/event-e2e.local.test.ts | tee ../scripts/testnet/out/local-event.log
+        working-directory: app
       - name: Show quickstart log on failure
         if: failure()
         run: docker logs quickstart 2>&1 | tail -n 200 || true
@@ -275,4 +316,6 @@ jobs:
           path: |
             scripts/testnet/out/local.json
             scripts/testnet/out/local-claim.log
+            scripts/testnet/out/local.event.json
+            scripts/testnet/out/local-event.log
           if-no-files-found: warn

@@ -5,7 +5,7 @@ import { cfg } from "@/lib/cfg";
 import { eventModeEnabled } from "@/lib/event-mode";
 import { OrganizerGate } from "./organizer-gate";
 
-export const metadata: Metadata = { title: "Organizer sign-in", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Create an event", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic"; // the network comes from the request cookie
 
 /** Event mode is testnet only: on mainnet this page does not exist. */
@@ -13,8 +13,8 @@ export default async function EventNewPage() {
   if (!eventModeEnabled(await cfg())) notFound();
   return (
     <main>
-      <PageHeader eyebrow="Event mode · Testnet" title="Organizer sign-in" />
-      <div className="mx-auto max-w-[640px] px-6 py-14">
+      <PageHeader eyebrow="Event mode · Testnet" title="Create an event" />
+      <div className="mx-auto max-w-[760px] px-6 py-14">
         <OrganizerGate />
       </div>
     </main>

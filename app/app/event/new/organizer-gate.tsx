@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useSession } from "@/lib/session";
 import { organizerSession, organizerSignIn, organizerSignOut } from "@/lib/organizer-client";
+import { EventForm } from "./event-form";
 
 export function OrganizerGate() {
   const { ready, player, connect } = useSession();
@@ -40,14 +41,16 @@ export function OrganizerGate() {
 
   if (organizer) {
     return (
-      <div className="space-y-4">
-        <p className="text-[18px] font-semibold">Event creation arrives next</p>
-        <p className="font-mono text-[12px] text-[var(--dim)]">
-          Signed in as {organizer.slice(0, 6)}…{organizer.slice(-6)}
-        </p>
-        <button type="button" onClick={signOut} className="btn-landing btn-landing-s">
-          Sign out
-        </button>
+      <div className="space-y-8">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="font-mono text-[12px] text-[var(--dim)]">
+            Signed in as {organizer.slice(0, 6)}…{organizer.slice(-6)}
+          </p>
+          <button type="button" onClick={signOut} className="btn-landing btn-landing-s btn-landing-sm">
+            Sign out
+          </button>
+        </div>
+        <EventForm />
       </div>
     );
   }

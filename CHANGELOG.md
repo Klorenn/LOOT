@@ -6,6 +6,65 @@ LOOT es un juego de cofres sobre Stellar: alguien guarda un premio en un cofre c
 
 Los paquetes de npm llevan su propio changelog: [packages/sdk/CHANGELOG.md](packages/sdk/CHANGELOG.md) y [packages/widget/CHANGELOG.md](packages/widget/CHANGELOG.md).
 
+## Semana 2 — 22 al 28 de diciembre de 2026
+
+### Resumen
+
+Esta semana quedó armado el modo evento de punta a punta en testnet: un organizador crea un evento desde un formulario o un archivo CSV, imprime una hoja con un código QR por cofre, y los asistentes cobran escaneando el QR. El servicio que paga las comisiones ahora aguanta varios cobros a la vez. Todo está probado en una red local (un evento de 10 cofres y tres cobros simultáneos); falta la prueba con un teléfono real contra el sitio publicado.
+
+### Agregado
+
+- **Cuentas canal del relayer.** El servicio que paga las comisiones firmaba todo desde una sola cuenta, así que dos cobros al mismo tiempo chocaban por el número de secuencia. Ahora, en testnet, cada cobro en vuelo usa su propia cuenta "canal" (10 por defecto, las crea el kit de arranque). Si todas están ocupadas, el servidor responde "ocupado, reintenta" en vez de compartir una cuenta. Se activa con `RELAYER_CHANNEL_SECRETS`; sin esa variable todo funciona como antes.
+- **Creación de eventos en el servidor.** Un organizador con sesión puede crear un evento de hasta 20 cofres y 200 XLM de prueba. Cada evento recibe su propia cuenta de Stellar, fondeada desde una cuenta "pool" (o Friendbot si no hay pool), y los cofres se crean uno por uno desde esa cuenta; si una petición se corta a la mitad, se puede reintentar sin crear el cofre dos veces. Límites que se aplican: 2 eventos abiertos por passkey, 1.000 XLM de salida del pool por día y tope de peticiones por IP.
+- **Clave del evento cifrada.** La clave de la cuenta del evento y las sales de los cofres se guardan cifradas (AES-256-GCM) con un secreto aparte, `EVENT_KEY_SECRET`. Las respuestas nunca llegan al servidor: el navegador envía solo la huella de cada respuesta.
+- **Datos del evento.** Una vista pública (título, cofres, premios) sin datos sensibles, y una vista solo para el organizador dueño con las sales que van en los códigos QR.
+- **Formulario y carga por CSV.** En `/event/new`, el organizador con sesión escribe el título, la fecha de cierre y los cofres (pregunta, respuesta, premio, cupos, pista), o los carga desde un CSV (archivo o texto pegado, con plantilla descargable). El formulario muestra el total contra los topes (20 cofres, 200 XLM) y marca cada error con su línea. Si la creación se corta, la misma página permite retomarla.
+- **Hoja de QR para imprimir.** `/event/<código>/qr` muestra una tarjeta por cofre con su QR, la pregunta y el premio, lista para imprimir en dos columnas. Solo la ve el organizador dueño del evento.
+- **Página del evento para asistentes.** `/event/<código>` lista los cofres del evento y explica cómo jugar. Cada QR abre la página del cofre que ya existía, donde el asistente responde y cobra con su passkey.
+- **Prueba de punta a punta en red local.** Un test crea un evento de 10 cofres con el mismo código que usa el servidor y luego tres asistentes cobran al mismo tiempo desde sus enlaces QR, cada cobro pagado por una cuenta canal distinta. Corre también en CI.
+
+### Cambiado
+
+- La página `/event/new` pasó de "solo iniciar sesión" a crear eventos.
+- Un evento cuya fecha de cierre ya pasó deja de contar para el límite de 2 eventos abiertos por passkey.
+- `scripts/testnet/README.md` y `app/.env.example` documentan las variables nuevas: `EVENT_KEY_SECRET`, `RELAYER_CHANNEL_SECRETS` y `EVENT_POOL_SECRET`.
+
+### Corregido
+
+- **Check de seguridad "scout" en CI.** Dejó de instalarse porque una dependencia nueva de su herramienta exige una versión de Rust más reciente que la que Scout usa por dentro. Ahora esa instalación interna usa las versiones fijadas por la propia herramienta. El contrato no cambió.
+
+### Progreso vs. semana anterior
+
+| Ítem del plan (semana 2) | Estado |
+| --- | --- |
+| Creación de eventos desde formulario | Hecho |
+| Creación de eventos desde CSV | Hecho |
+| Hoja de QR | Hecho |
+| Flujo del asistente | Hecho (usa la página de cofre existente) |
+| Cuentas canal del relayer | Hecho |
+| Evidencia: un teléfono cobra escaneando el QR de un evento de 10 cofres | Pendiente: necesita el despliegue en testnet y un teléfono real |
+
+Medido en red local: crear el evento de 10 cofres tomó 19 segundos; tres cobros simultáneos por cuentas canal distintas tomaron 4 segundos, y cada asistente recibió exactamente el premio (la comisión la pagó la cuenta canal).
+
+### Bloqueos y aprendizajes
+
+- La app todavía no puede apuntar a la red local (tiene fija la red de testnet), así que la prueba local ejercita el código del servidor y el cobro, pero no las pantallas con passkey. Las pantallas se revisaron a mano en un servidor local.
+- Para la evidencia con teléfono hay que configurar en el despliegue de testnet `EVENT_KEY_SECRET`, `RELAYER_CHANNEL_SECRETS` y `EVENT_POOL_SECRET`, y fondear esas cuentas.
+- Cerrar un evento y recuperar los fondos no existe todavía (semana 3). Hasta entonces los premios no cobrados quedan en los cofres.
+- Las respuestas de menos de 6 caracteres siguen bloqueadas, igual que en los cofres normales. Para eventos conviene usar frases.
+
+### Próxima semana
+
+- Resultados en vivo del evento.
+- Exportar resultados.
+- Cerrar todos los cofres de un evento y recuperar los fondos.
+- Prueba de carga (20 cofres, 15 cupos).
+
+### Enlaces
+
+- Especificación: [docs/EVENT-MODE-SPEC.md](docs/EVENT-MODE-SPEC.md)
+- Cómo correr la prueba local: [scripts/testnet/README.md](scripts/testnet/README.md)
+
 ## Semana 1 — 15 al 21 de diciembre de 2026
 
 ### Resumen
