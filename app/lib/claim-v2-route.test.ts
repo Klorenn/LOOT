@@ -39,6 +39,11 @@ vi.mock("@/lib/claim-recipient", async (orig) => ({
   contractWasmHash: (...a: unknown[]) => wasmHash(...a),
 }));
 
+const lease = vi.fn();
+// `after` needs a request scope that a unit test does not have
+vi.mock("next/server", async (orig) => ({ ...(await orig<typeof import("next/server")>()), after: () => undefined }));
+vi.mock("@/lib/relay-channels", () => ({ leaseSigner: (...a: unknown[]) => lease(...a) }));
+
 const prepare = vi.fn();
 vi.mock("@findloot/chest", async (orig) => {
   const real = await orig<typeof import("@findloot/chest")>();
@@ -83,6 +88,61 @@ describe("/api/claim v2 flow guards", () => {
       return { hash: "H", ledger: 1 };
     });
     wasmHash.mockReset();
+    // default: no channels configured, the relayer account signs (leaseSigner hands its secret back)
+    lease.mockReset().mockImplementation(async (i: { relayerSecret: string }) => ({ ok: true, secret: i.relayerSecret, channel: false, release: async () => undefined }));
+  });
+
+  describe("testnet v2 channel accounts", () => {
+    const open = () => gate.mockResolvedValue({ ok: true, release: async () => undefined });
+    const signed = () => req(body({ phase: undefined, signedAuthEntry: "AAAA" }));
+
+    it("the leased channel is the transaction source and the lease is released once the claim lands", async () => {
+      realAuth = false;
+      open();
+      const channel = Keypair.random();
+      const release = vi.fn(async () => undefined);
+      lease.mockResolvedValue({ ok: true, secret: channel.secret(), channel: true, release });
+      const signers: string[] = [];
+      build.mockImplementation(async (_s: unknown, o: { source: string }) => {
+        signers.push(o.source);
+        return { tx: { sign: (k: Keypair) => signers.push(k.publicKey()) }, resourceFee: BigInt(1000) };
+      });
+      const res = await POST(signed());
+      expect(res.status).toBe(200);
+      expect(signers).toEqual([channel.publicKey(), channel.publicKey()]);
+      expect(release).toHaveBeenCalledTimes(1);
+    });
+
+    it("every channel in flight: 503 relayer_busy, nothing is simulated or sent", async () => {
+      realAuth = false;
+      open();
+      lease.mockResolvedValue({ ok: false });
+      const res = await POST(signed());
+      expect(res.status).toBe(503);
+      expect((await res.json()).code).toBe("relayer_busy");
+      expect(res.headers.get("retry-after")).toBe("2");
+      expect(order).toEqual([]);
+    });
+
+    it("an ambiguous submit failure keeps the lease (the transaction may still land); a contract error frees it", async () => {
+      realAuth = false;
+      open();
+      const release = vi.fn(async () => undefined);
+      lease.mockResolvedValue({ ok: true, secret: Keypair.random().secret(), channel: true, release });
+      send.mockRejectedValueOnce(new Error("socket hang up"));
+      expect((await POST(signed())).status).toBe(500);
+      expect(release).not.toHaveBeenCalled();
+      send.mockRejectedValueOnce(new Error("HostError: Error(Contract, #5)"));
+      expect((await POST(signed())).status).toBe(500);
+      expect(release).toHaveBeenCalledTimes(1);
+    });
+
+    it("prepare does not lease a channel", async () => {
+      open();
+      prepare.mockResolvedValue({ authEntry: "x" });
+      await POST(req(body()));
+      expect(lease).not.toHaveBeenCalled();
+    });
   });
 
   it("mainnet without open v2 (verifier id missing): phase/signedAuthEntry are refused before the gate and before any RPC", async () => {

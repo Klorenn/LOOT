@@ -6,6 +6,16 @@ LOOT es un juego de cofres sobre Stellar: alguien guarda un premio en un cofre c
 
 Los paquetes de npm llevan su propio changelog: [packages/sdk/CHANGELOG.md](packages/sdk/CHANGELOG.md) y [packages/widget/CHANGELOG.md](packages/widget/CHANGELOG.md).
 
+## Semana 2 — 22 al 28 de diciembre de 2026
+
+### Resumen
+
+_En curso._
+
+### Agregado
+
+- **Cuentas canal del relayer.** El servicio que paga las comisiones firmaba todo desde una sola cuenta, así que dos cobros al mismo tiempo chocaban por el número de secuencia. Ahora, en testnet, cada cobro en vuelo usa su propia cuenta "canal" (10 por defecto, las crea el kit de arranque). Si todas están ocupadas, el servidor responde "ocupado, reintenta" en vez de compartir una cuenta. Se activa con `RELAYER_CHANNEL_SECRETS`; sin esa variable todo funciona como antes.
+
 ## Semana 1 — 15 al 21 de diciembre de 2026
 
 ### Resumen

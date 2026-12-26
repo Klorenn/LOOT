@@ -21,6 +21,7 @@ import { decideSponsor, relayerBalance, reserveFee } from "@/lib/relay-limits";
 import { withRpcUrl } from "@/lib/rpc";
 import { relayLimit } from "@/lib/rate-limit";
 import { relayGate } from "@/lib/relay-gate";
+import { leaseSigner, type SignerLease } from "@/lib/relay-channels";
 import { blobMarkerStore, chestClaimQuota, gateDenial } from "@/lib/persistent-limit";
 import { sponsorPrizeError } from "@/lib/claim-sponsor";
 import { openV2, testnetFeatures } from "@/lib/testnet-features";
@@ -94,6 +95,7 @@ export async function POST(req: NextRequest) {
   let setClaim: SetClaimReservation | null = null;
   let submitted = false;
   let claimQuota = null as { release: () => Promise<void> } | null; // mainnet v2: sponsored-claim quota slot (see takeQuota)
+  let lease = null as Extract<SignerLease, { ok: true }> | null; // testnet v2: the channel account that is this tx's source
   try {
     // secreto de LA red de la petición: nunca se cae al de la otra
     const secret = relayerSecretFor(c);
@@ -234,6 +236,23 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: SET_ALREADY_CLAIMED_MSG, code: SET_ALREADY_CLAIMED_CODE }, { status: 409 });
     }
 
+    // Testnet v2: one channel account per in-flight claim, so concurrent claims never share a sequence number
+    // (lib/relay-channels.ts). Without channels configured the relayer account signs, as before.
+    let payer = kp;
+    if (reg.version === 2) {
+      const l = await leaseSigner({ c, relayerSecret: secret, publicKeyOf: (s) => Keypair.fromSecret(s).publicKey() });
+      if (!l.ok) {
+        if (setClaim?.ok) await setClaim.release(); // nothing was sent
+        await gate.release();
+        return NextResponse.json(
+          { error: "The relayer is busy. Try again in a few seconds.", code: "relayer_busy" },
+          { status: 503, headers: { "retry-after": "2" } },
+        );
+      }
+      lease = l;
+      payer = Keypair.fromSecret(l.secret);
+    }
+
     // v2 claims have their own, tighter cap (close to the measured cost: see lib/relay-fee-cap.ts)
     const maxFee = relayMaxFee(c, reg.version === 2 ? "claim_v2" : "claim");
     class FeeCapError extends Error {}
@@ -248,7 +267,7 @@ export async function POST(req: NextRequest) {
           const { tx, resourceFee } = await buildClaimTxWithAuth(server, {
             networkPassphrase: NETWORK.passphrase,
             contractId: reg.contractId,
-            source: kp.publicKey(),
+            source: payer.publicKey(),
             args: claimArgsOf(body, reg.id),
             auth: signedAuth!,
             fee: inclusion,
@@ -261,7 +280,7 @@ export async function POST(req: NextRequest) {
             throw new FeeCapError(`claim fee ${resourceFee + BigInt(inclusion)} above the cap ${maxFee}`);
           }
           await takeQuota(); // the claim simulated fine: now it costs the chest one sponsored claim
-          tx.sign(kp); // the relayer signs only the envelope (fee payer); the player signed the auth entry
+          tx.sign(payer); // the relayer (or its channel) signs only the envelope (fee payer); the player signed the auth entry
           submitted = true; // from here on the outcome can be unknown (timeout, lost response)
           const r = await sendAndWait(server, tx);
           return { hash: r.hash, ledger: r.ledger };
@@ -340,6 +359,7 @@ export async function POST(req: NextRequest) {
     } catch (e) {
       if (e instanceof QuotaDenied) {
         if (setClaim?.ok) await setClaim.release(); // nothing was sent
+        await lease?.release();
         await gate.release();
         const d = gateDenial(e.reason);
         return NextResponse.json(d.body, { status: d.status, headers: d.retryAfter ? { "retry-after": d.retryAfter } : undefined });
@@ -349,6 +369,7 @@ export async function POST(req: NextRequest) {
         if (setClaim?.ok) await setClaim.release(); // nothing was sent: free the account's set slot
         // also when the cap is hit by the TRY_AGAIN retry: the first attempt was rejected by the network, nothing landed
         await claimQuota?.release().catch(() => undefined);
+        await lease?.release();
         await gate.release();
         return NextResponse.json({ error: "claim fee above the relayer cap" }, { status: 503 });
       }
@@ -357,8 +378,9 @@ export async function POST(req: NextRequest) {
       release();
     }
     const { hash, ledger } = sent;
+    await lease?.release(); // confirmed: the channel's sequence number is settled
     // testnet: low-balance alert after each paid claim (structured log + optional webhook); never blocks the reply
-    if (!c.IS_MAINNET) after(() => checkRelayerBalance(c, kp.publicKey()).then(() => undefined, () => undefined));
+    if (!c.IS_MAINNET) after(() => checkRelayerBalance(c, payer.publicKey()).then(() => undefined, () => undefined));
 
     return NextResponse.json({
       ok: true,
@@ -381,6 +403,8 @@ export async function POST(req: NextRequest) {
     if (setClaim?.ok && (!submitted || code)) await setClaim.release().catch(() => {});
     // same rule for the sponsored-claim quota: give it back only when the claim definitely did not happen
     if (!submitted || code) await claimQuota?.release().catch(() => {});
+    // the channel too: on an ambiguous failure its transaction may still land, so the lease is left to expire
+    if (!submitted || code) await lease?.release();
     return NextResponse.json(
       { error: code ? `Error(Contract, #${code})` : "claim failed" },
       { status: 500 },
