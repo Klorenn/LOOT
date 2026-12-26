@@ -73,20 +73,23 @@ jobs:
           targets: wasm32-unknown-unknown
       # No binary cache: with cached binaries Scout failed to build its detector library (the nightly
       # toolchain and components it needs are set up while installing, not stored in ~/.cargo/bin).
-      # Scout's build script runs `cargo install --force dylint-link` (unlocked) on its own pinned nightly
-      # (nightly-2025-09-18, rustc 1.92). Since cargo-platform 0.3.5 (2026-12-24, needs rustc 1.97) that resolve no
-      # longer compiles and the Scout install aborts. Pin cargo-platform 0.3.3 (rustc 1.91) for that inner install
-      # only: the build script runs cargo from the registry source directory, so a config placed under
-      # $CARGO_HOME/registry is read by it and by nothing else (the --locked installs below run from the checkout).
-      - name: Pin cargo-platform for Scout's inner dylint-link install
-        run: |
-          dir="$RUNNER_TEMP/cargo-platform-0.3.3"
-          curl -fsSL https://static.crates.io/crates/cargo-platform/cargo-platform-0.3.3.crate | tar xz -C "$RUNNER_TEMP"
-          test -f "$dir/Cargo.toml"
-          mkdir -p "$HOME/.cargo/registry/.cargo"
-          printf '[patch.crates-io]\ncargo-platform = { path = "%s" }\n' "$dir" > "$HOME/.cargo/registry/.cargo/config.toml"
+      # Scout's build script runs `cargo install --force dylint-link` (unlocked) with the cargo of its own pinned
+      # nightly (nightly-2025-09-18, rustc 1.92). Since cargo-platform 0.3.5 (2026-12-24, needs rustc 1.97) that
+      # unlocked resolve no longer compiles and the Scout install aborts. Cargo has no setting that locks or pins an
+      # install from the outside, so for the duration of the Scout install that one command gets `--locked` through a
+      # wrapper around the nightly's cargo; the real binary is put back right after.
       - name: Install Scout
+        env:
+          SCOUT_TOOLCHAIN: nightly-2025-09-18
         run: |
+          rustup toolchain install "$SCOUT_TOOLCHAIN" --profile minimal
+          nightly_cargo="$(rustup which cargo --toolchain "$SCOUT_TOOLCHAIN")"
+          mv "$nightly_cargo" "$nightly_cargo.real"
+          printf '%s\n' '#!/usr/bin/env bash' \
+            'if [ "$1" = install ] && [ "${*: -1}" = dylint-link ]; then exec "$0.real" "$@" --locked; fi' \
+            'exec "$0.real" "$@"' > "$nightly_cargo"
+          chmod +x "$nightly_cargo"
+          trap 'mv -f "$nightly_cargo.real" "$nightly_cargo"' EXIT
           cargo install cargo-scout-audit --version "$SCOUT_VERSION" --locked
           cargo install cargo-dylint --locked
           cargo install dylint-link --locked
