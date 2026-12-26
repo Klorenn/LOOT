@@ -263,6 +263,20 @@ jobs:
             echo "::error::bootstrap-local took ${elapsed}s, budget is ${BUDGET_SECONDS}s"
             exit 1
           fi
+      # Event mode against the same local network: the code behind POST /api/event creates a 10-chest event from the
+      # pool account, then three attendees claim at the same time, each through its own relayer channel account.
+      # After the wall-clock check on purpose: the 15-minute budget measures the bootstrap kit alone.
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - name: Install app dependencies
+        run: pnpm install --frozen-lockfile
+        working-directory: app
+      - name: Event mode end to end (10 chests, concurrent claims through channel accounts)
+        run: |
+          set -o pipefail
+          EVENT_E2E_OUT=../scripts/testnet/out pnpm vitest run lib/event-e2e.local.test.ts | tee ../scripts/testnet/out/local-event.log
+        working-directory: app
       - name: Show quickstart log on failure
         if: failure()
         run: docker logs quickstart 2>&1 | tail -n 200 || true
@@ -275,4 +289,6 @@ jobs:
           path: |
             scripts/testnet/out/local.json
             scripts/testnet/out/local-claim.log
+            scripts/testnet/out/local.event.json
+            scripts/testnet/out/local-event.log
           if-no-files-found: warn

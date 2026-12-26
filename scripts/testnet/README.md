@@ -24,8 +24,8 @@ mainnet mode (the RPC passphrase is checked and `Public Global` is refused). Mai
   fail with `claim fee above the relayer cap`. It only covers a fresh deploy: an already deployed stack needs
   `stellar contract restore` and `stellar contract extend` by hand.
 - Creates and funds the relayer, 10 channel accounts (`--channels N`) and the event pool account.
-- Seeds one demo chest on registry v2 with a known public answer (10 claims of 1 XLM). Event mode does not exist
-  yet: `lib/seed-demo.mjs` has a `TODO(event-mode)` hook where the demo event seeding goes.
+- Seeds one demo chest on registry v2 with a known public answer (10 claims of 1 XLM). A demo EVENT is not seeded
+  yet (`lib/seed-demo.mjs` keeps the `TODO(event-mode)` hook); the event end-to-end check below creates one.
 
 ## Usage
 
@@ -38,6 +38,30 @@ mainnet mode (the RPC passphrase is checked and `Public Global` is refused). Mai
   `wasm32v1-none`, picked up from `contracts/*/rust-toolchain.toml`).
 - Overrides: `LOCAL_URL` (default `http://localhost:8000`), `RPC_URL`, `HORIZON_URL`, `FRIENDBOT_URL`.
 - A re-run refuses to overwrite: move `scripts/testnet/out/<network>.*` away first.
+
+## Event mode end to end (local network)
+
+After a local bootstrap, this runs the code behind the event routes against the local network: a 10-chest event
+funded from the pool account, then three attendees claiming at the same time from their QR links, each claim
+sourced and paid by its own relayer channel account. It writes `out/local.event.json` (ids and transaction hashes
+only: no salts, no secrets).
+
+- `cd app && pnpm install && EVENT_E2E_OUT=../scripts/testnet/out pnpm vitest run lib/event-e2e.local.test.ts`
+
+## Event mode on a testnet deployment
+
+The app needs four server-side secrets for event mode. None of them is `NEXT_PUBLIC_`, none is ever printed:
+
+- `ORGANIZER_SESSION_SECRET` and `EVENT_KEY_SECRET`: two different random strings of 32+ characters
+  (`openssl rand -base64 48`). The second one seals each event's account key and salts at rest; losing it makes the
+  open events unreadable, and close-all can then no longer recover their funds.
+- `RELAYER_CHANNEL_SECRETS`: the channel accounts, comma separated. Without it the relayer account signs every
+  claim, as before.
+- `EVENT_POOL_SECRET`: the pool account that funds each event account. Without it events are funded by Friendbot.
+
+To write the three network secrets from a bootstrap into a local env file without showing them on screen:
+
+- `jq -r '"RELAYER_SECRET=\(.relayer.secret)\nRELAYER_CHANNEL_SECRETS=\([.channels[].secret]|join(","))\nEVENT_POOL_SECRET=\(.eventPool.secret)"' scripts/testnet/out/testnet.secrets.json >> app/.env.local && chmod 600 app/.env.local`
 
 ## Output (`scripts/testnet/out/`, gitignored)
 
