@@ -1,4 +1,4 @@
-import { EVENT_LIMITS, validateEventPlan, xlmToStroops, type LimitCode } from "./event-limits";
+import { EVENT_LIMITS, validateEventPlan, xlmToStroops, type LimitCode } from "./event-caps";
 
 /**
  * Shape and rules of an event as the organizer submits it (testnet only). Pure: shared by the form, the CSV

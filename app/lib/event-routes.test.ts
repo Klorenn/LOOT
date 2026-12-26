@@ -117,6 +117,17 @@ describe("POST /api/event", () => {
     expect(funded).toHaveLength(3);
   });
 
+  it("an event past its deadline stops counting as open", async () => {
+    const first = (await (await create()).json()).code as string;
+    expect((await create()).status).toBe(200);
+    expect((await create()).status).toBe(409);
+    const key = `event/testnet/e/${first}/event.json`;
+    const rec = (await kv.get<{ deadline: number }>(key))!;
+    await kv.put(key, { ...rec, deadline: Math.floor(Date.now() / 1000) - 5 });
+    expect((await create()).status).toBe(200);
+    expect((await (await listGET(req("/api/event", { method: "GET", cookie: cookieFor(ALICE) }))).json()).events).toHaveLength(2);
+  });
+
   it("without EVENT_KEY_SECRET nothing is created (503)", async () => {
     delete process.env.EVENT_KEY_SECRET;
     expect((await create()).status).toBe(503);

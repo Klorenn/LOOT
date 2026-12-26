@@ -48,6 +48,13 @@ export async function POST(req: NextRequest) {
   const parsed = parseEventInput(await req.json().catch(() => null), Math.floor(Date.now() / 1000));
   if (!parsed.ok) return json({ error: parsed.error, code: parsed.code }, 400);
 
+  // An event past its deadline no longer takes claims, so it stops counting as open (its funds wait for close-all).
+  const nowSec = Math.floor(Date.now() / 1000);
+  for (const code of await b.store.openCodes(a.organizer)) {
+    const e = await b.store.getEvent(code);
+    if (e && e.organizer === a.organizer && e.deadline < nowSec) await b.store.closeSlot(a.organizer, code).catch(() => undefined);
+  }
+
   let chain;
   try {
     chain = await chainForRequest();
