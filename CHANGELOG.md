@@ -16,6 +16,10 @@ _En curso._
 
 - **Cuentas canal del relayer.** El servicio que paga las comisiones firmaba todo desde una sola cuenta, así que dos cobros al mismo tiempo chocaban por el número de secuencia. Ahora, en testnet, cada cobro en vuelo usa su propia cuenta "canal" (10 por defecto, las crea el kit de arranque). Si todas están ocupadas, el servidor responde "ocupado, reintenta" en vez de compartir una cuenta. Se activa con `RELAYER_CHANNEL_SECRETS`; sin esa variable todo funciona como antes.
 
+- **Creación de eventos en el servidor.** Un organizador con sesión puede crear un evento de hasta 20 cofres y 200 XLM de prueba. Cada evento recibe su propia cuenta de Stellar, fondeada desde una cuenta "pool" (o Friendbot si no hay pool), y los cofres se crean uno por uno desde esa cuenta; si una petición se corta a la mitad, se puede reintentar sin crear el cofre dos veces. Límites que se aplican: 2 eventos abiertos por passkey, 1.000 XLM de salida del pool por día y tope de peticiones por IP.
+- **Clave del evento cifrada.** La clave de la cuenta del evento y las sales de los cofres se guardan cifradas (AES-256-GCM) con un secreto aparte, `EVENT_KEY_SECRET`. Las respuestas nunca llegan al servidor: el navegador envía solo la huella de cada respuesta.
+- **Datos del evento.** Una vista pública (título, cofres, premios) sin datos sensibles, y una vista solo para el organizador dueño con las sales que van en los códigos QR.
+
 ## Semana 1 — 15 al 21 de diciembre de 2026
 
 ### Resumen
