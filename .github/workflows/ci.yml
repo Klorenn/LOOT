@@ -103,8 +103,12 @@ jobs:
           sed -i 's/"master"/"main"/' "$dir/src/clippy_utils/repository.rs"
           grep -n '"main"' "$dir/src/clippy_utils/repository.rs"
           printf '[patch.crates-io]\ndylint_internal = { path = "%s" }\n' "$dir" >> "$HOME/.cargo/config.toml"
+      # dylint builds its driver in a temporary workspace without a lockfile, on the same rustc 1.92: tell the
+      # resolver to prefer dependency versions that support it (cargo-platform 0.3.3 instead of 0.3.5).
       - name: Run Scout
         working-directory: contracts/chest
+        env:
+          CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS: fallback
         run: |
           mkdir -p "$RUNNER_TEMP/scout-out"
           cargo scout-audit --output-format md-gh \
