@@ -73,17 +73,23 @@ jobs:
           targets: wasm32-unknown-unknown
       # No binary cache: with cached binaries Scout failed to build its detector library (the nightly
       # toolchain and components it needs are set up while installing, not stored in ~/.cargo/bin).
-      # Order matters: Scout's build script runs an UNLOCKED `cargo install dylint-link` on its own pinned nightly
-      # (nightly-2025-09-18, rustc 1.92). Since dylint-link 6.7.0 that resolves cargo-platform 0.3.5, which needs
-      # rustc 1.97, and the Scout install aborts. Installing dylint-link first, locked and on stable, makes that inner
-      # install a no-op ("already installed"). The resolver setting is a second guard for the same unlocked install.
-      - name: Install Scout
-        env:
-          CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS: fallback
+      # Scout's build script runs `cargo install --force dylint-link` (unlocked) on its own pinned nightly
+      # (nightly-2025-09-18, rustc 1.92). Since cargo-platform 0.3.5 (2026-12-24, needs rustc 1.97) that resolve no
+      # longer compiles and the Scout install aborts. Pin cargo-platform 0.3.3 (rustc 1.91) for that inner install
+      # only: the build script runs cargo from the registry source directory, so a config placed under
+      # $CARGO_HOME/registry is read by it and by nothing else (the --locked installs below run from the checkout).
+      - name: Pin cargo-platform for Scout's inner dylint-link install
         run: |
-          cargo install dylint-link --locked
-          cargo install cargo-dylint --locked
+          dir="$RUNNER_TEMP/cargo-platform-0.3.3"
+          curl -fsSL https://static.crates.io/crates/cargo-platform/cargo-platform-0.3.3.crate | tar xz -C "$RUNNER_TEMP"
+          test -f "$dir/Cargo.toml"
+          mkdir -p "$HOME/.cargo/registry/.cargo"
+          printf '[patch.crates-io]\ncargo-platform = { path = "%s" }\n' "$dir" > "$HOME/.cargo/registry/.cargo/config.toml"
+      - name: Install Scout
+        run: |
           cargo install cargo-scout-audit --version "$SCOUT_VERSION" --locked
+          cargo install cargo-dylint --locked
+          cargo install dylint-link --locked
       # dylint_internal 4.1.2 clones rust-clippy at "master", which no longer exists ("main" now), so the
       # dylint_driver build script aborts (CoinFabrik/scout-audit#350). Patch it via cargo config so the
       # driver that Scout builds at runtime uses a copy pointing at "main".
