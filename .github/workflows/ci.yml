@@ -82,7 +82,7 @@ jobs:
         env:
           SCOUT_TOOLCHAIN: nightly-2025-09-18
         run: |
-          rustup toolchain install "$SCOUT_TOOLCHAIN" --profile minimal
+          rustup toolchain install "$SCOUT_TOOLCHAIN"
           nightly_cargo="$(rustup which cargo --toolchain "$SCOUT_TOOLCHAIN")"
           mv "$nightly_cargo" "$nightly_cargo.real"
           printf '%s\n' '#!/usr/bin/env bash' \
@@ -109,6 +109,14 @@ jobs:
           mkdir -p "$RUNNER_TEMP/scout-out"
           cargo scout-audit --output-format md-gh \
             --output-path "$RUNNER_TEMP/scout-out/report.md" --cicd "$RUNNER_TEMP/scout-out"
+      # Scout hides the compiler output when its own driver fails to build: run that build again to show the reason.
+      - name: Show why Scout's driver did not build
+        if: failure()
+        run: |
+          d="$(ls -d "$HOME"/.cargo/git/checkouts/scout-audit-*/*/apps/cargo-scout-audit/crates/scout-driver 2>/dev/null | head -n 1)"
+          [ -n "$d" ] || { echo "no scout-driver checkout"; exit 0; }
+          ls "$d"
+          (cd "$d" && rustup run nightly-2025-09-18 cargo build --release 2>&1 | tail -n 60) || true
       - name: Fail when Scout did not analyze or reported findings
         run: |
           if [ ! -s "$RUNNER_TEMP/scout-out/report.md" ]; then
