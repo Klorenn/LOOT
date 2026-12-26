@@ -76,8 +76,9 @@ jobs:
       # Scout's build script runs `cargo install --force dylint-link` (unlocked) with the cargo of its own pinned
       # nightly (nightly-2025-09-18, rustc 1.92). Since cargo-platform 0.3.5 (2026-12-24, needs rustc 1.97) that
       # unlocked resolve no longer compiles and the Scout install aborts. Cargo has no setting that locks or pins an
-      # install from the outside, so for the duration of the Scout install that one command gets `--locked` through a
-      # wrapper around the nightly's cargo; the real binary is put back right after.
+      # install from the outside, so that one command gets `--locked` through a wrapper around the nightly's cargo.
+      # The wrapper stays for the whole job: at run time Scout builds its driver from source and that build runs the
+      # same build script (and the same forced install) again. Every other cargo command passes through untouched.
       - name: Install Scout
         env:
           SCOUT_TOOLCHAIN: nightly-2025-09-18
@@ -89,7 +90,6 @@ jobs:
             'if [ "$1" = install ] && [ "${*: -1}" = dylint-link ]; then exec "$0.real" "$@" --locked; fi' \
             'exec "$0.real" "$@"' > "$nightly_cargo"
           chmod +x "$nightly_cargo"
-          trap 'mv -f "$nightly_cargo.real" "$nightly_cargo"' EXIT
           cargo install cargo-scout-audit --version "$SCOUT_VERSION" --locked
           cargo install cargo-dylint --locked
           cargo install dylint-link --locked
