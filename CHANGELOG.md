@@ -31,7 +31,7 @@ Esta semana quedó armado el modo evento de punta a punta en testnet: un organiz
 
 ### Corregido
 
-- Nada esta semana.
+- **Check de seguridad "scout" en CI.** Dejó de instalarse porque una dependencia nueva de su herramienta exige una versión de Rust más reciente que la que Scout usa por dentro. Ahora esa dependencia se instala antes, con versiones fijadas. El contrato no cambió.
 
 ### Progreso vs. semana anterior
 

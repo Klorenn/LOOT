@@ -73,11 +73,17 @@ jobs:
           targets: wasm32-unknown-unknown
       # No binary cache: with cached binaries Scout failed to build its detector library (the nightly
       # toolchain and components it needs are set up while installing, not stored in ~/.cargo/bin).
+      # Order matters: Scout's build script runs an UNLOCKED `cargo install dylint-link` on its own pinned nightly
+      # (nightly-2025-09-18, rustc 1.92). Since dylint-link 6.7.0 that resolves cargo-platform 0.3.5, which needs
+      # rustc 1.97, and the Scout install aborts. Installing dylint-link first, locked and on stable, makes that inner
+      # install a no-op ("already installed"). The resolver setting is a second guard for the same unlocked install.
       - name: Install Scout
+        env:
+          CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS: fallback
         run: |
-          cargo install cargo-scout-audit --version "$SCOUT_VERSION" --locked
-          cargo install cargo-dylint --locked
           cargo install dylint-link --locked
+          cargo install cargo-dylint --locked
+          cargo install cargo-scout-audit --version "$SCOUT_VERSION" --locked
       # dylint_internal 4.1.2 clones rust-clippy at "master", which no longer exists ("main" now), so the
       # dylint_driver build script aborts (CoinFabrik/scout-audit#350). Patch it via cargo config so the
       # driver that Scout builds at runtime uses a copy pointing at "main".
